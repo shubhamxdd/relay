@@ -1,0 +1,19 @@
+[package]
+name="relay"
+version="0.1.0"
+edition="2021"
+[build-dependencies]
+tauri-build= { version = "2", features = [] }
+[dependencies]
+tauri= {version="2",features= ["tray-icon"] }
+serde= {version="1",features= ["derive"] }
+portable-pty="0.9"
+rusqlite= {version="0.37",features= ["bundled"] }
+rfd="0.15"
+[profile.dev]
+debug=0
+[features]
+custom-protocol= ["tauri/custom-protocol"]
+[profile.release]
+opt-level=1
+strip=true

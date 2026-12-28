@@ -1,0 +1,90 @@
+name: Desktop builds
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fedora:
+    name: Fedora 45 · x86_64
+    runs-on: ubuntu-latest
+    container: fedora:45
+    timeout-minutes: 60
+    steps:
+      - name: Install native dependencies
+        run: |
+          dnf install -y git gcc gcc-c++ make pkgconf-pkg-config \
+            webkit2gtk4.1-devel gtk3-devel librsvg2-devel openssl-devel \
+            libayatana-appindicator-gtk3 rpm-build openssh-clients \
+            desktop-file-utils tar gzip xz unzip
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm test
+      - name: Package and check RPM
+        run: |
+          desktop-file-validate packaging/relay-ssh.desktop
+          npm run rpm
+          rpm -K --nosignature target/rpm/RPMS/x86_64/*.rpm
+          rpm -qpl target/rpm/RPMS/x86_64/*.rpm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay-fedora-45-x86_64
+          path: target/rpm/RPMS/x86_64/*.rpm
+          if-no-files-found: error
+
+  native:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundle: nsis
+            artifact: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          - platform: macos-universal
+            runner: macos-latest
+            target: universal-apple-darwin
+            bundle: dmg
+            artifact: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Intel and Apple Silicon targets
+        if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: npm ci
+      - run: npm test
+      - name: Build installer
+        run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay-${{ matrix.platform }}
+          path: ${{ matrix.artifact }}
+          if-no-files-found: error

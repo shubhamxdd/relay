@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Relay
+Comment=Manage SSH hosts and terminal sessions
+Exec=relay-ssh
+Icon=relay-ssh
+Type=Application
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=SSH;Terminal;Shell;
