@@ -60,4 +60,10 @@ Open **Chat** in the tab bar. Paste your OpenRouter API key only into the masked
 - The last 200 user and assistant messages persist locally in plaintext outside backups. Use Clear chat to remove them. Terminal output and local action events are excluded. Closing the local SSH process does not guarantee a remote task has stopped.
 - Ordinary chat sends up to 12 recent user and assistant messages to OpenRouter and the selected model provider. Anything typed into a message, including a host name, can leave the device. The credential filter catches only common patterns. Never paste secrets. Relay does not automatically send terminal output, host profiles, SSH credentials or the saved approvals list. Direct `connect user@host` requests use local parsing.
 
+### Inspect an OpenRouter reply
+
+After a chat or summary request, choose **Show raw response** beside the HTTP status. The preview formats the latest response for reading. **Save JSON** opens the system file picker with `openrouter-response.json` as the default. The file contains the provider JSON body, without request headers or an added metadata envelope. Relay masks exact copies of the configured key and wraps non-JSON bodies in a JSON object with a `body` field. Review files for sensitive content before sharing them.
+
+Relay distinguishes an HTTP or provider error code 429 from an empty reply and displays a retry interval when supplied. The raw body is held in memory until the next request, clearing chat or closing the panel. A network failure with no response has no JSON to inspect. Old responses cannot be recovered.
+
 Use Node.js 24 or newer for the TypeScript-based assistant tests. Linux builds also require D-Bus development headers (`dbus-devel` on Fedora).

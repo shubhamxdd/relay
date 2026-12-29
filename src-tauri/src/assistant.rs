@@ -108,12 +108,90 @@ fn payload(model: String, messages: Vec<Message>) -> Result<Value> {
     Ok(json!({"model":model,"messages":history,"max_tokens":1200,"temperature":0.1}))
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reply {
+    status: u16,
+    raw: String,
+    content: Option<String>,
+    error: Option<String>,
+    retry_after: Option<String>,
+    wrapped: bool,
+}
+
+// Preserve the provider body even when the response cannot be used as a chat turn.
+fn decode(status: u16, text: &str, retry_after: Option<String>, key: &str) -> Reply {
+    let mut raw = text.replace(key, "[REDACTED]");
+    let parsed = serde_json::from_str::<Value>(&raw).ok();
+    let wrapped = parsed.is_none();
+    if wrapped {
+        raw = json!({"body":raw}).to_string();
+    }
+    let data = parsed.unwrap_or(Value::Null);
+    let provider = ["/error", "/choices/0/error"]
+        .iter()
+        .filter_map(|path| data.pointer(path))
+        .find(|v| !v.is_null());
+    let code = provider.and_then(|v| v.get("code")).map(|v| {
+        v.as_str()
+            .map(String::from)
+            .unwrap_or_else(|| v.to_string())
+    });
+    let content = data
+        .pointer("/choices/0/message/content")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let error = if status == 429 || code.as_deref() == Some("429") {
+        Some("OpenRouter reported a rate limit.".into())
+    } else if !(200..300).contains(&status) || provider.is_some() {
+        let reason = provider
+            .and_then(|v| {
+                v.get("message")
+                    .and_then(Value::as_str)
+                    .or_else(|| v.as_str())
+            })
+            .unwrap_or("Request failed. Inspect the raw response for details.");
+        Some(format!(
+            "OpenRouter · {}",
+            reason.chars().take(240).collect::<String>()
+        ))
+    } else if wrapped {
+        Some("OpenRouter returned a non-JSON response.".into())
+    } else if content.len() > 16000 {
+        Some("The model reply exceeded Relay’s 16,000-byte limit.".into())
+    } else if content.trim().is_empty() {
+        let reason = data
+            .pointer("/choices/0/finish_reason")
+            .and_then(Value::as_str);
+        Some(match reason {
+            Some("length") => {
+                "The model reached its output limit before returning usable text.".into()
+            }
+            Some(s) => format!(
+                "No usable text in the model reply. Finish reason: {}",
+                s.chars().take(60).collect::<String>()
+            ),
+            None => "The response contained no usable message text.".into(),
+        })
+    } else {
+        None
+    };
+    Reply {
+        status,
+        raw,
+        content: error.is_none().then(|| content.to_string()),
+        error,
+        retry_after,
+        wrapped,
+    }
+}
+
 #[tauri::command]
 pub async fn ask(
     state: State<'_, Credentials>,
     model: String,
     messages: Vec<Message>,
-) -> Result<String> {
+) -> Result<Reply> {
     let body = payload(model, messages)?;
     let (key, _) = state
         .0
@@ -128,26 +206,22 @@ pub async fn ask(
         .map_err(|_| "Unable to start HTTPS client")?;
     let response = client
         .post("https://openrouter.ai/api/v1/chat/completions")
-        .bearer_auth(key)
+        .bearer_auth(&key)
         .json(&body)
         .send()
         .await
         .map_err(|_| "OpenRouter request failed. Check your connection and retry.")?;
-    if !response.status().is_success() {
-        return Err(format!(
-            "OpenRouter returned {}. Check your API key, model and credits.",
-            response.status()
-        ));
-    }
-    let data: Value = response
-        .json()
+    let status = response.status().as_u16();
+    let retry = response
+        .headers()
+        .get("retry-after")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.replace(&key, "[REDACTED]"));
+    let raw = response
+        .text()
         .await
-        .map_err(|_| "Invalid response from OpenRouter")?;
-    data.pointer("/choices/0/message/content")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty() && s.len() <= 16000)
-        .map(String::from)
-        .ok_or("No usable reply from this model".into())
+        .map_err(|_| format!("HTTP {status} · Unable to read the response body."))?;
+    Ok(decode(status, &raw, retry, &key))
 }
 
 #[cfg(test)]
@@ -182,5 +256,45 @@ mod tests {
             json!({"role":"user","content":"Check CPU"})
         );
         assert_eq!(p.as_object().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn preserve_body_even_when_content_is_empty() {
+        let body =
+            r#"{"id":"trace","choices":[{"message":{"content":null},"finish_reason":"length"}]}"#;
+        let r = decode(200, body, None, "fake-key");
+        assert_eq!(r.raw, body);
+        assert!(r.content.is_none());
+        assert!(r.error.unwrap().contains("output limit"));
+    }
+    #[test]
+    fn rate_limits_and_embedded_errors_never_dispatch() {
+        for (status, body) in [
+            (429, r#"{"error":{"message":"slow down"}}"#),
+            (200, r#"{"error":{"code":429}}"#),
+            (
+                200,
+                r#"{"choices":[{"error":{"code":"429"},"message":{"content":"unexpected"}}]}"#,
+            ),
+        ] {
+            let r = decode(status, body, Some("30".into()), "fake-key");
+            assert!(r.error.unwrap().contains("rate limit"));
+            assert_eq!(r.raw, body);
+            assert!(r.content.is_none());
+            assert_eq!(r.retry_after.as_deref(), Some("30"));
+        }
+    }
+    #[test]
+    fn preserve_success_metadata_and_wrap_non_json() {
+        let body = r#"{"usage":{"tokens":42}, "choices":[{"message":{"content":"ok"}}]}"#;
+        let r = decode(200, body, None, "fake-key");
+        assert_eq!(r.content.as_deref(), Some("ok"));
+        assert_eq!(r.raw, body);
+        let r = decode(502, "bad gateway fake-key", None, "fake-key");
+        assert!(r.wrapped);
+        assert_eq!(
+            serde_json::from_str::<Value>(&r.raw).unwrap()["body"],
+            "bad gateway [REDACTED]"
+        );
     }
 }

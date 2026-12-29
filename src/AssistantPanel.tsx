@@ -27,6 +27,7 @@ import {
 } from "./assistant";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { RawResponse, type Reply } from "./RawResponse";
 import "./assistant.css";
 
 type Entry = { role: "user" | "assistant" | "local"; content: string };
@@ -79,6 +80,25 @@ export function Assistant({
   connect: (h: Host, task?: Omit<ShellJob, "paneId">) => void;
   close: () => void;
 }) {
+  const [response, setResponse] = useState<Reply>();
+  async function askProvider(request: {
+    model: string;
+    messages: { role: string; content: string }[];
+  }) {
+    setResponse(undefined);
+    const reply = await invoke<Reply>("ask", request);
+    setResponse(reply);
+    if (reply.error || !reply.content) {
+      const retry = reply.retryAfter;
+      const hint = retry
+        ? /^\d+$/.test(retry)
+          ? " Retry after " + retry + " seconds."
+          : " Retry after " + retry + "."
+        : "";
+      throw (reply.error || "Empty model reply.") + hint;
+    }
+    return reply.content;
+  }
   const [config, configure] = useState(false),
     [secret, key] = useState(""),
     [status, report] = useState("Loading…"),
@@ -275,7 +295,7 @@ export function Assistant({
     warn("");
     wait(true);
     try {
-      const raw = await invoke<string>("ask", {
+      const raw = await askProvider({
         model: model.trim(),
         messages: [
           {
@@ -422,7 +442,7 @@ export function Assistant({
     edit("");
     wait(true);
     try {
-      const raw = await invoke<string>("ask", {
+      const raw = await askProvider({
         messages,
         model: model.trim(),
       });
@@ -804,6 +824,7 @@ export function Assistant({
                 disabled={busy}
                 onClick={() => {
                   setHistory([]);
+                  setResponse(undefined);
                   setOutput("");
                   setSummary("");
                   setPreview(undefined);
@@ -890,7 +911,12 @@ export function Assistant({
           </button>
         </div>
       )}
-      {error && <div className="chat-error">{error}</div>}
+      {error && (
+        <div role="alert" className="chat-error">
+          {error}
+        </div>
+      )}
+      {!config && response && <RawResponse response={response} />}
     </section>
   );
 }
