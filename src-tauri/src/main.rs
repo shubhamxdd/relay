@@ -1,4 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod assistant;
+mod health;
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use rusqlite::Connection;
 use serde::Deserialize;
@@ -15,6 +17,7 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 struct Session {
+    master_socket: Option<health::Master>,
     master: Box<dyn MasterPty + Send>,
     writer: std::sync::mpsc::Sender<String>,
     killer: Box<dyn ChildKiller + Send + Sync>,
@@ -25,7 +28,7 @@ impl Drop for Session {
     }
 }
 type Sessions = Mutex<HashMap<String, Session>>;
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, Clone, PartialEq)]
 #[serde(default)]
 struct Host {
     address: String,
@@ -116,8 +119,17 @@ fn start(
     output: Channel<Vec<u8>>,
     exit: Channel<u32>,
 ) -> Result<()> {
+    #[allow(unused_mut)]
+    let mut master_socket = None;
     let mut cmd = if let Some(h) = host {
         let mut c = CommandBuilder::new("ssh");
+        #[cfg(unix)]
+        {
+            let control = health::Master::create(&h)?;
+            c.args(["-M", "-o", "ControlPersist=no", "-S"]);
+            c.arg(control.socket());
+            master_socket = Some(control);
+        }
         c.args(arguments(h)?);
         c
     } else {
@@ -145,6 +157,7 @@ fn start(
     s.lock().unwrap().insert(
         id.clone(),
         Session {
+            master_socket,
             master: pair.master,
             writer: queue,
             killer: child.clone_killer(),
@@ -285,9 +298,20 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
 fn main() {
     tauri::Builder::default()
         .manage(Sessions::default())
+        .manage(assistant::Credentials::default())
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
-            start, input, resize, stop, load, save, aliases, pick
+            start,
+            input,
+            resize,
+            stop,
+            load,
+            save,
+            aliases,
+            pick,
+            assistant::credential,
+            health::health,
+            assistant::ask
         ])
         .run(tauri::generate_context!())
         .expect("Relay failed to start");

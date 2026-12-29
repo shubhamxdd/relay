@@ -24,6 +24,8 @@ A user can add, edit, favorite and delete a host. The required destination is a 
 - Make the destination, active sessions and selected context clear even when several profiles have similar names. Distinguish connecting, authenticated, disconnected and failed states. An open process alone does not prove authentication.
 - Confirm destructive actions and explain validation errors without discarding edits.
 
+Show SSH reachability with a green or hollow indicator and Linux CPU, RAM and root disk usage bars on host cards and in the list. Keep unavailable readings distinct from zero. Allow optional per-host monitoring through a key or agent without a terminal. Never prompt for credentials in a background check.
+
 ### 2. Connect and authenticate
 
 Users should be able to connect with username and password, a private key, an SSH agent or their existing OpenSSH defaults. Password and private key workflows have priority. Support passphrase prompts and interactive authentication. Allow jump hosts and local port forwarding with an explicit local port and destination. Bind local tunnels to loopback by default.
@@ -45,6 +47,16 @@ Keep first-use host key prompts, fingerprint details and changed-key errors visi
 Store profiles, organization, preferences, snippets and connection events in a versioned local library. Use SQLite for local persistence. Export and restore portable backups, identify sensitive metadata, validate formats before replacement and require explicit confirmation. Invalid backups must leave existing data intact.
 
 Request passwords and passphrases through OpenSSH. Keep key material in user-selected files. Exclude secrets and key contents from application records, logs, backups and diagnostics. Treat snippets as user-authored plaintext and discourage embedding secrets. Any future credential saving must be opt-in and use the OS credential store.
+
+### 5. Ask the optional OpenRouter assistant
+- Support @ mentions of saved machines in natural language, with local autocomplete and explicit resolution of ambiguous names. Unknown tags must never fall back to another host.
+- Render Markdown replies and retain chat messages locally across restarts. Allow clearing stored messages without changing approvals. Exclude terminal data and local action events.
+
+- Let the user bring an OpenRouter API key and select a model. Use the OS keyring where available and clearly indicate a session-only fallback. Provide a way to remove the key. Keep library and SSH features usable with AI disabled.
+- Support conversation, questions about live Linux CPU, memory, disk and uptime, SSH connections to saved or temporary destinations, and custom command suggestions. Show the exact destination and action before connecting or running a command. Require an explicit target when names are ambiguous.
+- Keep passwords, passphrases and key selection in local SSH controls. Keep profiles and connection logs out of model requests. Share command output only after explicit review and confirmation of the exact excerpt. Explain which messages leave the device. Show actual command results locally and distinguish them from model suggestions.
+- Let users refuse an action, approve once or remember an exact command for a specific saved destination. Allow reviewing and revoking saved approvals. A different command, account or destination requires a new decision. Never treat a model reply as user approval.
+- Default to the focused machine. Use the matching interactive shell in the main workspace, preserving its directory and environment. Open a main tab only when needed. Wait for a usable shell prompt, show the exit status in chat and offer optional editable output review for an AI summary. Never run actions from a summary response. Support a combined CPU, memory and disk request. Never replay a failed command automatically. Cancel a pending request without starting SSH, and make it possible to stop running commands.
 
 ## Delivery and quality
 

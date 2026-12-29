@@ -33,11 +33,16 @@ import {
   PanelLeft,
   Terminal,
   KeyRound,
+  MessageSquare,
 } from "lucide-react";
+import { useHealth, Meters, StatusDot } from "./Health";
+import { fingerprint } from "./assistant";
+import type { ShellJob } from "./shell";
+import { Assistant } from "./AssistantPanel";
+
 import { Console, Pane, send, diagnostics } from "./terminal";
 import "./style.css";
-const uid = () =>
-  Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+import { blank, uid, type Host } from "./host";
 const icons = [Server, Database, Cloud, Monitor, HardDrive, SquareTerminal];
 const colors = [
   "#6edbbf",
@@ -47,25 +52,6 @@ const colors = [
   "#ed8cae",
   "#d2d879",
 ];
-const blank = {
-  name: "",
-  address: "",
-  user: "",
-  port: "",
-  group: "",
-  tags: "",
-  auth: "auto",
-  key: "",
-  jump: "",
-  forward: "",
-  favorite: false,
-  reconnect: false,
-  icon: 0,
-  color: 0,
-  last: 0,
-  id: "",
-};
-export type Host = typeof blank;
 const defaults = {
   version: 1,
   hosts: [] as Host[],
@@ -122,6 +108,7 @@ function Editor({
           commit({
             ...h,
             id: h.id || uid(),
+            monitor: !!h.monitor && ["agent", "key"].includes(h.auth),
             address: h.address.trim(),
             name: h.name.trim() || h.address.trim(),
           });
@@ -169,6 +156,20 @@ function Editor({
             Browse
           </button>
         </div>
+      )}
+      {["key", "agent"].includes(h.auth) && (
+        <label>
+          <input
+            type="checkbox"
+            checked={!!h.monitor}
+            onChange={(e) => set({ ...h, monitor: e.target.checked })}
+          />{" "}
+          Check CPU, RAM and disk without an open session
+          <small>
+            While browsing hosts, allow periodic key-based SSH logins. Requires
+            a trusted host key.
+          </small>
+        </label>
       )}
       {field("tags", "Tags", "linux, production")}
       <div className="line choices">
@@ -224,6 +225,8 @@ function Editor({
   );
 }
 function App({ initial }: { initial: Library }) {
+  const [job, setJob] = useState<ShellJob>();
+  const [assistant, toggleAssistant] = useState(false);
   const [splitSearch, filterSplit] = useState("");
   const [db, set] = useState(initial),
     [page, view] = useState("All hosts"),
@@ -231,7 +234,7 @@ function App({ initial }: { initial: Library }) {
     [tabs, setTabs] = useState<Tab[]>([]),
     [active, select] = useState(""),
     [modal, show] = useState(""),
-    [edit, draft] = useState(blank),
+    [edit, draft] = useState<Host>(blank),
     [error, warn] = useState(""),
     [collapsed, collapse] = useState(false),
     [running, track] = useState<string[]>([]),
@@ -243,6 +246,7 @@ function App({ initial }: { initial: Library }) {
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [active]);
   const tab = tabs.find((t) => t.id === active);
+  const reading = useHealth(db.hosts, !tab);
   const groups = Array.from(
     new Set(db.hosts.map((h) => h.group).filter(Boolean)),
   ).sort();
@@ -298,6 +302,43 @@ function App({ initial }: { initial: Library }) {
           h.id === host.id ? { ...h, last: Date.now() } : h,
         ),
       }));
+    return pane.id;
+  }
+  function route(host: Host, task?: Omit<ShellJob, "paneId">) {
+    // Prefer the focused pane, then other live panes for this exact profile.
+    const matches = tabs.flatMap((t) =>
+      t.panes
+        .filter(
+          (p) =>
+            p.host &&
+            running.includes(p.id) &&
+            fingerprint(p.host) === fingerprint(host),
+        )
+        .map((p) => ({ t, p })),
+    );
+    const match =
+      matches.find(({ t, p }) => t === tab && t.focus === p.id) ??
+      matches.find(({ t }) => t === tab) ??
+      matches[0];
+    let paneId: string;
+    if (match) {
+      paneId = match.p.id;
+      select(match.t.id);
+      setTabs((ts) =>
+        ts.map((t) => (t.id === match.t.id ? { ...t, focus: paneId } : t)),
+      );
+    } else paneId = open(host);
+    if (task)
+      setJob({
+        ...task,
+        paneId,
+        done: (status, output) => {
+          setJob((current) =>
+            current?.token === task.token ? undefined : current,
+          );
+          task.done(status, output);
+        },
+      });
   }
   function close(t: Tab, p?: Pane) {
     const closed = t.panes.filter(
@@ -374,7 +415,8 @@ function App({ initial }: { initial: Library }) {
           (h: Host) =>
             Object.keys(blank).every(
               (k) =>
-                typeof h[k as keyof Host] === typeof blank[k as keyof Host],
+                typeof h[k as keyof Host] ===
+                typeof blank[k as keyof typeof blank],
             ) &&
             icons[h.icon] &&
             colors[h.color],
@@ -391,6 +433,7 @@ function App({ initial }: { initial: Library }) {
           "Replace your library with this backup? Only restore files you trust.",
         )
       ) {
+        b.hosts = b.hosts.map((h: Host) => ({ ...h, monitor: false }));
         set(b);
         library("All hosts");
         show("");
@@ -541,6 +584,14 @@ function App({ initial }: { initial: Library }) {
               </button>
             ))}
           </div>
+          <button
+            className={assistant ? "current" : ""}
+            title="OpenRouter assistant"
+            onClick={() => toggleAssistant(!assistant)}
+          >
+            <MessageSquare />
+            Chat
+          </button>
           <button title="New local terminal" onClick={() => open()}>
             <Plus />
           </button>
@@ -648,7 +699,10 @@ function App({ initial }: { initial: Library }) {
                           <Icon />
                         </div>
                         <div className="grow">
-                          <strong>{h.name}</strong>
+                          <div className="host-name">
+                            <StatusDot reading={reading(h)} />
+                            <strong>{h.name}</strong>
+                          </div>
                           <small>
                             {h.user && h.user + "@"}
                             {h.address}
@@ -682,8 +736,8 @@ function App({ initial }: { initial: Library }) {
                           <PenLine />
                         </button>
                       </div>
+                      <Meters reading={reading(h)} />
                       <div className="line meta">
-                        <i className={live ? "online" : ""} />
                         {live ? "Open" : h.group || "SSH"}
                         <span className="grow">{h.tags}</span>
                         <ArrowUpRight />
@@ -754,6 +808,7 @@ function App({ initial }: { initial: Library }) {
                 <Console
                   key={p.id}
                   pane={p}
+                  job={job?.paneId === p.id ? job : undefined}
                   settings={db}
                   focused={tab === t && t.focus === p.id && !modal}
                   focus={() => {
@@ -788,12 +843,20 @@ function App({ initial }: { initial: Library }) {
         ))}
         <div className="status">
           <HardDrive />
-          Local only
+          Local library
           <span className="grow" />
           <i className={running.length ? "online" : ""} />
           {running.length} open session{running.length === 1 ? "" : "s"}
         </div>
       </main>
+      {assistant && (
+        <Assistant
+          settings={db}
+          focusedHost={tab?.panes.find((p) => p.id === tab.focus)?.host}
+          connect={route}
+          close={() => toggleAssistant(false)}
+        />
+      )}
       {modal && (
         <div
           className="overlay"
