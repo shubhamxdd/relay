@@ -105,3 +105,44 @@ test("tag completion handles cursor edits and names with spaces", () => {
   });
   assert.equal(mentionAt("me@xyz", 6), null);
 });
+
+import { capture, idlePrompt, shellLine } from "../src/shell.ts";
+test("shell completion uses matching command boundaries and split UTF-8", () => {
+  const read = capture("456");
+  const bytes = new TextEncoder().encode(
+    "login banner\x1b]777;456;begin\x07\x1b[32m✓ ready\x1b[0m\r\n\x1b]777;456;23\x07$ ",
+  );
+  let result;
+  for (const byte of bytes) result ??= read(new Uint8Array([byte]));
+  assert.deepEqual(result, { code: 23, output: "✓ ready" });
+  assert.throws(() => shellLine("echo hi\rexit", "1"));
+  assert.throws(() => shellLine("pwd", "invalid;token"));
+});
+test("unrelated markers, login prompts, editors and partial lines cannot trigger a command", () => {
+  const read = capture("1");
+  assert.equal(
+    read(new TextEncoder().encode("\x1b]777;2;begin\x07hello\x1b]777;2;0\x07")),
+    undefined,
+  );
+  const mock = (line, paste = true, type = "normal") => ({
+    buffer: {
+      active: {
+        type,
+        cursorY: 0,
+        baseY: 0,
+        cursorX: line.length,
+        getLine: () => ({ translateToString: (_, start) => line.slice(start) }),
+      },
+    },
+    modes: { bracketedPasteMode: paste },
+  });
+  assert.equal(idlePrompt(mock("me@host:~$ ")), true);
+  for (const term of [
+    mock("me@host:~$ ", false),
+    mock("password: "),
+    mock("me@host:~$ ls"),
+    mock("me@host:~$ ", true, "alternate"),
+    mock(">>> "),
+  ])
+    assert.equal(idlePrompt(term), false);
+});

@@ -219,3 +219,16 @@
   color: var(--accent);
   background: #25423e;
 }
+.output-review textarea {
+  width: 100%;
+  min-height: 165px;
+  font-family: monospace;
+  resize: vertical;
+}
+.run-status {
+  margin: 12px;
+  font-size: 13px;
+}
+.run-status button {
+  margin-top: 10px;
+}

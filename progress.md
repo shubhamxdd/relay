@@ -14,7 +14,7 @@ Update this file with every relevant change. Keep the feature summary accurate, 
 | Terminals | Local shell, tabs, splits, multiple destinations per tab, snippets, tab broadcast, font settings and two themes | Shell supplies history. Panes share one split direction. Resources inserts Linux commands for review and execution. Test remote sessions, clipboard and reconnect behavior. |
 | Desktop and data | Tray menu, local session events, JSON backup and restore | Check tray support on the target desktop and backup round trips. Backups are plaintext and exclude private key files. Use one running app instance to avoid conflicting library writes. |
 | Distribution | Fedora 45 x86_64 executable and unsigned RPM. GitHub Actions definitions for Fedora, Windows x64 and universal macOS | Fedora and Windows builds passed on GitHub. The macOS job was cancelled. Platform installation, signing and notarization remain unverified. |
-| Assistant | OpenRouter panel, configurable model, keyring with session fallback, temporary connections, Linux metrics and custom commands. Markdown replies, 200-message local history and revocable exact approvals. Focused host selection and shared SSH channels on Unix. | Feature branch only. Live API, OS keyring persistence and real remote shell behavior remain unverified. Output is shown locally and is not sent back to the model. |
+| Assistant | OpenRouter panel, configurable model, keyring with session fallback, temporary connections, Linux metrics and custom commands. Markdown replies, 200-message local history and revocable exact approvals. Machine mentions, main-terminal execution, local command status and optional reviewed AI summaries. | Feature branch only. Live API, OS keyring persistence and real remote shell behavior remain unverified. Automatic dispatch needs a recognizable bracketed-paste shell prompt. Only manually reviewed and explicitly submitted output is shared. |
 | Host health | SSH reachability indicator, Linux CPU, memory and root disk bars, opt-in unattended key or agent checks while browsing Hosts | Hollow means unconfirmed. Windows lacks shared SSH channels. Real fleet and proxy behavior still need testing. |
 | Later scope | SFTP and cloud sync are deferred | Plan after the local SSH workflow is tested. |
 
@@ -22,7 +22,7 @@ Update this file with every relevant change. Keep the feature summary accurate, 
 
 - Fedora 45 standalone release opened with the development server stopped and initialized an isolated SQLite database.
 - Native Tauri smoke tests confirmed local shell input/output and three local sessions across two tabs. Browser tests used simulated host data for creation, import, tab switching and splitting.
-- TypeScript checks, Vite production build and ten Rust tests passed. Rust coverage includes SSH options, aliases, API payloads and common credential patterns. Five assistant tests passed for approval scope, parsing, metric mapping, credential hints and target matching.
+- TypeScript checks, Vite production build and ten Rust tests passed. Rust coverage includes SSH options, aliases, API payloads and common credential patterns. Nine assistant tests passed for approval scope, parsing, metric mapping, credential hints and target matching.
 - The Fedora desktop entry validated. RPM header and payload digests passed. The RPM is unsigned. Installation and upgrades have not been tested.
 
 ## Next verification
@@ -39,6 +39,9 @@ Update this file with every relevant change. Keep the feature summary accurate, 
 ## Change history
 
 ### 2026-12-29
+
+- Removed the chat terminal and separate command launch path. Approved actions now select a matching main SSH pane or open a normal SSH tab, wait for an idle prompt and report the exit status. Output review is editable and summary responses cannot dispatch commands. The interactive workflow uses separate saved approvals because commands can now change shell state.
+- Verified with an isolated Bash PTY that the working directory and environment persisted and exit codes 0 and 1 were captured. Simulated browser checks covered connection, waiting through authentication, reusing the same terminal, unknown tags and sending only the edited summary text. The production browser regression check passed and unsigned Fedora RPM release 4 passed digest verification. No live OpenRouter or user hosts were used.
 - Added saved machine @ mentions with keyboard and mouse completion. Unknown or conflicting tags block dispatch. TypeScript and seven assistant tests passed, including tag parsing, duplicate names and completion.
 
 - Added OpenSSH connection sharing, focused chat target, combined resource requests and host health. Tested real loopback SSH with disposable keys. Two samples used one authenticated connection, and a separate noninteractive key check succeeded. Browser tests with simulated data passed for card and compact layouts, reachability, usage, background opt-in, active target and combined approval. The standalone Fedora release initialized a clean library and unsigned RPM release 3 passed digest verification. No user machines were contacted.

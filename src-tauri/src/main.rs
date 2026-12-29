@@ -114,52 +114,23 @@ fn start(
     app: tauri::AppHandle,
     id: String,
     host: Option<Host>,
-    remote: Option<String>,
     cols: u16,
     rows: u16,
     output: Channel<Vec<u8>>,
     exit: Channel<u32>,
 ) -> Result<()> {
-    if remote.is_some() && host.is_none() {
-        return Err("Commands require an SSH destination".into());
-    }
     #[allow(unused_mut)]
     let mut master_socket = None;
-    let mut cmd = if let Some(mut h) = host {
+    let mut cmd = if let Some(h) = host {
         let mut c = CommandBuilder::new("ssh");
-        if let Some(command) = remote {
-            if command.trim().is_empty()
-                || command.len() > 2048
-                || !command.bytes().all(|b| matches!(b, 32..=126))
-            {
-                return Err("Expected a single printable command".into());
-            }
-            if let Some(socket) = health::existing(&s, &h) {
-                c.args(health::shared_args(&socket, &command));
-            } else {
-                h.forward.clear();
-                c.args([
-                    "-T",
-                    "-o",
-                    "ClearAllForwardings=yes",
-                    "-o",
-                    "PermitLocalCommand=no",
-                    "-o",
-                    "RemoteCommand=none",
-                ]);
-                c.args(arguments(h)?);
-                c.arg(command);
-            }
-        } else {
-            #[cfg(unix)]
-            {
-                let control = health::Master::create(&h)?;
-                c.args(["-M", "-o", "ControlPersist=no", "-S"]);
-                c.arg(control.socket());
-                master_socket = Some(control);
-            }
-            c.args(arguments(h)?);
+        #[cfg(unix)]
+        {
+            let control = health::Master::create(&h)?;
+            c.args(["-M", "-o", "ControlPersist=no", "-S"]);
+            c.arg(control.socket());
+            master_socket = Some(control);
         }
+        c.args(arguments(h)?);
         c
     } else {
         CommandBuilder::new_default_prog()

@@ -36,6 +36,8 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { useHealth, Meters, StatusDot } from "./Health";
+import { fingerprint } from "./assistant";
+import type { ShellJob } from "./shell";
 import { Assistant } from "./AssistantPanel";
 
 import { Console, Pane, send, diagnostics } from "./terminal";
@@ -223,6 +225,7 @@ function Editor({
   );
 }
 function App({ initial }: { initial: Library }) {
+  const [job, setJob] = useState<ShellJob>();
   const [assistant, toggleAssistant] = useState(false);
   const [splitSearch, filterSplit] = useState("");
   const [db, set] = useState(initial),
@@ -299,6 +302,43 @@ function App({ initial }: { initial: Library }) {
           h.id === host.id ? { ...h, last: Date.now() } : h,
         ),
       }));
+    return pane.id;
+  }
+  function route(host: Host, task?: Omit<ShellJob, "paneId">) {
+    // Prefer the focused pane, then other live panes for this exact profile.
+    const matches = tabs.flatMap((t) =>
+      t.panes
+        .filter(
+          (p) =>
+            p.host &&
+            running.includes(p.id) &&
+            fingerprint(p.host) === fingerprint(host),
+        )
+        .map((p) => ({ t, p })),
+    );
+    const match =
+      matches.find(({ t, p }) => t === tab && t.focus === p.id) ??
+      matches.find(({ t }) => t === tab) ??
+      matches[0];
+    let paneId: string;
+    if (match) {
+      paneId = match.p.id;
+      select(match.t.id);
+      setTabs((ts) =>
+        ts.map((t) => (t.id === match.t.id ? { ...t, focus: paneId } : t)),
+      );
+    } else paneId = open(host);
+    if (task)
+      setJob({
+        ...task,
+        paneId,
+        done: (status, output) => {
+          setJob((current) =>
+            current?.token === task.token ? undefined : current,
+          );
+          task.done(status, output);
+        },
+      });
   }
   function close(t: Tab, p?: Pane) {
     const closed = t.panes.filter(
@@ -768,6 +808,7 @@ function App({ initial }: { initial: Library }) {
                 <Console
                   key={p.id}
                   pane={p}
+                  job={job?.paneId === p.id ? job : undefined}
                   settings={db}
                   focused={tab === t && t.focus === p.id && !modal}
                   focus={() => {
@@ -812,10 +853,7 @@ function App({ initial }: { initial: Library }) {
         <Assistant
           settings={db}
           focusedHost={tab?.panes.find((p) => p.id === tab.focus)?.host}
-          connect={(h) => {
-            open(h);
-            toggleAssistant(false);
-          }}
+          connect={route}
           close={() => toggleAssistant(false)}
         />
       )}

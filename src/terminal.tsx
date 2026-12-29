@@ -7,8 +7,13 @@ import { X, RotateCw } from "lucide-react";
 import type { Library } from "./main";
 import type { Host } from "./host";
 
-export type Pane = { id: string; remote?: string; host?: Host };
-export const send = (id: string, data: string) => invoke("input", { id, data });
+import { capture, idlePrompt, shellLine, type ShellJob } from "./shell";
+export type Pane = { id: string; host?: Host };
+const activity = new Map<string, () => void>();
+export const send = (id: string, data: string) => {
+  activity.get(id)?.();
+  return invoke("input", { id, data });
+};
 export const diagnostics = "uptime; free -h; df -h /; top -bn1 | head -5";
 export function Console({
   pane,
@@ -17,6 +22,7 @@ export function Console({
   close,
   report,
   settings,
+  job,
 }: {
   pane: Pane;
   focused: boolean;
@@ -24,11 +30,16 @@ export function Console({
   close: () => void;
   report: (status: string) => void;
   settings: Library;
+  job?: ShellJob;
 }) {
   const box = useRef<HTMLDivElement>(null),
     term = useRef<Terminal | null>(null);
   const [attempt, retry] = useState(0),
     [ended, end] = useState(false);
+  const activeJob = useRef<ShellJob | undefined>(undefined);
+  const clean = useRef(false);
+  const receive = useRef<((chunk: Uint8Array) => void) | undefined>(undefined);
+  const online = useRef(false);
   const callback = useRef(report);
   callback.current = report;
   const { id, host } = pane;
@@ -42,6 +53,24 @@ export function Console({
     });
     const fit = new FitAddon();
     term.current = t;
+    clean.current = false;
+    online.current = false;
+    activity.set(id, () => {
+      clean.current = false;
+    });
+    t.parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => {
+      if (params.includes(2004)) clean.current = true;
+      return false;
+    });
+    t.parser.registerOscHandler(777, (data) =>
+      /^[0-9-]+;(begin|[0-9]+)$/.test(data),
+    );
+    function disconnect() {
+      online.current = false;
+      activeJob.current?.done(
+        "Terminal disconnected. Command status unavailable.",
+      );
+    }
     t.loadAddon(fit);
     t.open(box.current!);
     function measure() {
@@ -54,14 +83,19 @@ export function Console({
     const output = new Channel<number[]>(),
       exit = new Channel<number>();
     output.onmessage = (bytes) => {
-      if (!disposed) t.write(new Uint8Array(bytes));
+      if (!disposed) {
+        const data = new Uint8Array(bytes);
+        receive.current?.(data);
+        t.write(data);
+      }
     };
     exit.onmessage = (code) => {
       if (disposed) return;
+      disconnect();
       callback.current("Closed (" + code + ")");
       end(true);
       t.writeln("\r\n[Session closed · " + code + "]");
-      if (!pane.remote && host?.reconnect && code === 255 && attempt < 3) {
+      if (host?.reconnect && code === 255 && attempt < 3) {
         t.writeln("Retrying in 5 seconds…");
         timer = window.setTimeout(() => retry((x) => x + 1), 5000);
       }
@@ -70,7 +104,6 @@ export function Console({
     const ready = invoke("start", {
       id,
       host: host ?? null,
-      remote: pane.remote ?? null,
       cols: t.cols,
       rows: t.rows,
       output,
@@ -78,10 +111,14 @@ export function Console({
     });
     ready
       .then(() => {
-        if (!disposed) callback.current("Started");
+        if (!disposed) {
+          online.current = true;
+          callback.current("Started");
+        }
       })
       .catch((error) => {
         if (!disposed) {
+          disconnect();
           t.writeln(String(error));
           end(true);
           callback.current("Failed");
@@ -105,6 +142,8 @@ export function Console({
     });
     return () => {
       disposed = true;
+      activity.delete(id);
+      disconnect();
       clearTimeout(timer);
       window.removeEventListener("resize", measure);
       observer.disconnect();
@@ -112,6 +151,70 @@ export function Console({
       void invoke("stop", { id });
     };
   }, [id, attempt]);
+  useEffect(() => {
+    if (!job || job.signal.aborted || !host) return;
+    const t = term.current!;
+    let started = false,
+      finished = false;
+    const collect = capture(job.token);
+    function finish(message: string, output?: string) {
+      if (finished) return;
+      finished = true;
+      clearInterval(check);
+      receive.current = undefined;
+      activeJob.current = undefined;
+      job!.done(message, output);
+    }
+    activeJob.current = { ...job, done: finish };
+    const start = Date.now();
+    const check = window.setInterval(() => {
+      if (job.signal.aborted) {
+        finish(
+          started
+            ? "Stopped tracking. The command may still be running."
+            : "Cancelled before execution.",
+        );
+        return;
+      }
+      if (started) {
+        if (clean.current && idlePrompt(t))
+          finish(
+            "Shell returned without an exit code. Check the main terminal.",
+          );
+        return;
+      }
+      if (Date.now() - start > 90000) {
+        finish("No idle shell prompt detected. Nothing was sent.");
+        return;
+      }
+      if (!online.current || !clean.current || !idlePrompt(t)) return;
+      started = true;
+      job.started();
+      t.focus();
+      receive.current = (chunk) => {
+        const result = collect(chunk);
+        if (result)
+          finish(
+            (result.code === 0 ? "Succeeded" : "Failed") +
+              " · exit " +
+              result.code,
+            result.output,
+          );
+      };
+      try {
+        void send(id, shellLine(job.command, job.token)).catch(() =>
+          finish("Unable to write to terminal."),
+        );
+      } catch {
+        finish("Invalid command. Nothing was sent.");
+      }
+    }, 150);
+    return () => {
+      clearInterval(check);
+      receive.current = undefined;
+      activeJob.current = undefined;
+    };
+  }, [job, id, host]);
   useEffect(() => {
     const t = term.current!;
     t.options.fontSize = settings.size;
@@ -138,7 +241,7 @@ export function Console({
         <i className={ended ? "" : "online"} />
         {host?.name || "Local shell"}
         <span className="grow" />
-        {ended && !pane.remote && (
+        {ended && (
           <button onClick={() => retry((a) => a + 1)}>
             <RotateCw />
             Reconnect
