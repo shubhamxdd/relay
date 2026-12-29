@@ -1,0 +1,616 @@
+import { useState, useEffect, useRef } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  X,
+  Settings,
+  ArrowUp,
+  KeyRound,
+  MessageSquare,
+  Trash2,
+  Server,
+} from "lucide-react";
+import { blank, uid, type Host } from "./host";
+import type { Library } from "./main";
+import { Console, type Pane } from "./terminal";
+import {
+  allowed,
+  findTargets,
+  localConnect,
+  parseReply,
+  sensitive,
+  fingerprint,
+  type Approval,
+  type Plan,
+} from "./assistant";
+import "./assistant.css";
+
+type Entry = { role: "user" | "assistant" | "local"; content: string };
+type Request = { plan: Plan; host: Host };
+const storage = "relay.approvals.v1";
+function readApprovals(): Approval[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(storage) || "[]");
+    return Array.isArray(list)
+      ? list.filter(
+          (a) =>
+            typeof a?.host === "string" &&
+            typeof a?.label === "string" &&
+            typeof a?.command === "string",
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+const destination = (h: Host) =>
+  (h.user ? h.user + "@" : "") + h.address + (h.port ? ":" + h.port : "");
+const credential = (operation: string, value?: string) =>
+  invoke<string>("credential", { operation, value });
+export function Assistant({
+  settings,
+  connect,
+  close,
+}: {
+  settings: Library;
+  connect: (h: Host) => void;
+  close: () => void;
+}) {
+  const [config, configure] = useState(false),
+    [secret, key] = useState(""),
+    [status, report] = useState("Loading…"),
+    [model, setModel] = useState(
+      localStorage.getItem("relay.model") || "openrouter/auto",
+    );
+  const [history, setHistory] = useState<Entry[]>([]),
+    [text, edit] = useState(""),
+    [busy, wait] = useState(false),
+    [error, warn] = useState("");
+  const [selected, select] = useState(""),
+    [temp, update] = useState<Host>({ ...blank, auth: "password" }),
+    [pending, review] = useState<Request>(),
+    [run, execute] = useState<Pane>(),
+    [approvals, setApprovals] = useState(readApprovals);
+  const [remember, save] = useState(false);
+  const live = useRef(true),
+    bottom = useRef<HTMLDivElement>(null);
+  const latest = useRef(settings.hosts);
+  latest.current = settings.hosts;
+  const target =
+    selected === "temp" ? temp : settings.hosts.find((h) => h.id === selected);
+  const ready = ["Ready", "System keyring", "Session only"].includes(status);
+  useEffect(() => {
+    live.current = true;
+    credential("load")
+      .then((s) => {
+        report(s);
+        if (["No key", "Keyring unavailable"].includes(s)) configure(true);
+      })
+      .catch((e) => {
+        report("No key");
+        warn(String(e));
+        configure(true);
+      });
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "end" });
+  }, [history, run, pending, busy]);
+  function append(role: Entry["role"], content: string) {
+    setHistory((h) => [...h, { role, content }]);
+  }
+  function store(list: Approval[]) {
+    try {
+      localStorage.setItem(storage, JSON.stringify(list));
+      setApprovals(list);
+    } catch {
+      warn("Could not update saved approvals on this device.");
+    }
+  }
+  async function changeKey(operation: string) {
+    wait(true);
+    warn("");
+    try {
+      const s = await credential(operation, secret);
+      report(s);
+      key("");
+      if (operation === "set") configure(false);
+    } catch (e) {
+      warn(String(e));
+      report("No key");
+    } finally {
+      wait(false);
+    }
+  }
+  function submit({ plan, host }: Request, automatic = false) {
+    if (
+      host.id &&
+      !latest.current.some((h) => fingerprint(h) === fingerprint(host))
+    ) {
+      warn("The host changed. Request the action again.");
+      review(undefined);
+      return;
+    }
+    review(undefined);
+    if (plan.action === "connect") {
+      connect(host);
+      return;
+    }
+    if (!automatic && remember && host.id && !allowed(approvals, host, plan))
+      store([
+        ...approvals,
+        {
+          host: fingerprint(host),
+          command: plan.command,
+          label: host.name + " · " + destination(host),
+        },
+      ]);
+    save(false);
+    append(
+      "local",
+      (automatic
+        ? "Saved approval"
+        : remember
+          ? "Approved and saved"
+          : "Approved once") +
+        " · " +
+        destination(host) +
+        "\n" +
+        plan.command,
+    );
+    execute({
+      id: uid(),
+      host: { ...host, reconnect: false, forward: "" },
+      remote: plan.command,
+    });
+  }
+  function propose(plan: Plan, host?: Host, auto = false) {
+    if (!host?.address) {
+      warn(
+        "Select a saved host or enter a temporary destination, then ask again.",
+      );
+      return;
+    }
+    if (
+      host.port &&
+      (!/^\d+$/.test(host.port) || +host.port > 65535 || +host.port < 1)
+    ) {
+      warn("Invalid SSH port");
+      return;
+    }
+    if (host.auth === "key" && !host.key) {
+      warn("Select a private key first.");
+      return;
+    }
+    save(false);
+    if (auto && allowed(approvals, host, plan)) submit({ plan, host }, true);
+    else review({ plan, host });
+  }
+  async function ask() {
+    const question = text.trim();
+    if (!question || busy || pending || run) return;
+    warn("");
+    if (sensitive(question)) {
+      edit("");
+      warn(
+        "Remove credentials from your message. Use the local SSH prompt or API key settings.",
+      );
+      return;
+    }
+    const direct = localConnect(question);
+    if (direct) {
+      const [, user, address, port] = direct;
+      const matches = settings.hosts.filter((h) =>
+        [h.name.toLowerCase(), h.address.toLowerCase()].includes(
+          address.toLowerCase(),
+        ),
+      );
+      const h = matches.find((h) => h.id === selected) ?? matches[0];
+      if (matches.length > 1 && !matches.some((h) => h.id === selected)) {
+        warn("Several hosts match. Select one first.");
+        return;
+      }
+      if (h && !user && !port) {
+        select(h.id);
+        propose({ action: "connect", answer: "", command: "" }, h);
+      } else {
+        select("temp");
+        update({
+          ...blank,
+          auth: "password",
+          address: h?.address || address,
+          name: address,
+          user: user || h?.user || "",
+          port: port || h?.port || "",
+        });
+        append(
+          "local",
+          "Check the connection details below, choose authentication and click Connect.",
+        );
+      }
+      edit("");
+      return;
+    }
+    if (
+      /^(?:please\s+)?(?:connect|ssh)\s/i.test(question) &&
+      /@|(?:\d{1,3}\.){3}\d{1,3}/.test(question)
+    ) {
+      edit("");
+      select("temp");
+      warn(
+        "Use the local form for connection details. Enter passwords only at the SSH prompt.",
+      );
+      return;
+    }
+    if (!ready) {
+      configure(true);
+      warn("Add your OpenRouter key to chat.");
+      return;
+    }
+    if (!model.trim()) {
+      configure(true);
+      warn("Enter a model ID.");
+      return;
+    }
+    const matches = findTargets(question, settings.hosts);
+    if (matches.length > 1 && !matches.some((h) => h.id === selected)) {
+      warn("Select the intended machine before sending.");
+      return;
+    }
+    const host = matches.length === 1 ? matches[0] : target;
+    if (host?.id) select(host.id);
+    const messages = [
+      ...history.filter((m) => m.role !== "local"),
+      { role: "user", content: question },
+    ].slice(-12);
+    append("user", question);
+    edit("");
+    wait(true);
+    try {
+      const raw = await invoke<string>("ask", {
+        messages,
+        model: model.trim(),
+      });
+      if (!live.current) return;
+      const plan = parseReply(raw);
+      append("assistant", plan.answer || "Review this request.");
+      if (plan.action !== "chat")
+        propose(
+          plan,
+          host,
+          !!host?.id && host.id === selected && matches.length <= 1,
+        );
+    } catch (e) {
+      warn(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="assistant">
+      <header>
+        <MessageSquare />
+        Assistant
+        <span className="grow" />
+        <button
+          disabled={busy}
+          title="OpenRouter and approvals"
+          onClick={() => {
+            configure(!config);
+            key("");
+            warn("");
+          }}
+        >
+          <Settings />
+        </button>
+        <button title="Close chat and stop its session" onClick={close}>
+          <X />
+        </button>
+      </header>
+      <section className="chat-body" hidden={config}>
+        <div className="conversation">
+          {!history.length && (
+            <div className="welcome">
+              <h2>Ask about a machine</h2>
+              <p>
+                Pick a host or mention its name. For a new connection, type{" "}
+                <code>connect user@192.0.2.1</code> without a password.
+              </p>
+              {[
+                "What’s the CPU usage?",
+                "Check available memory",
+                "Show disk usage",
+                "How long has it been up?",
+              ].map((q) => (
+                <button key={q} onClick={() => edit(q)}>
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
+          {history.map((m, i) => (
+            <div key={i} className={"bubble " + m.role}>
+              {m.content}
+            </div>
+          ))}
+          {busy && <p>Working…</p>}
+          {pending && (
+            <div className="review">
+              <strong>
+                {pending.plan.action === "command"
+                  ? "Review SSH command"
+                  : "Open SSH session?"}
+              </strong>
+              <div>
+                {pending.host.name} · {destination(pending.host)}
+              </div>
+              <small>
+                {pending.host.auth}{" "}
+                {pending.host.jump && " via " + pending.host.jump}
+              </small>
+              {pending.host.auth === "key" && <small>{pending.host.key}</small>}
+              {pending.plan.action === "connect" && pending.host.forward && (
+                <small>Local tunnel · {pending.host.forward}</small>
+              )}
+              {pending.plan.command && (
+                <>
+                  <pre>{pending.plan.command}</pre>
+                  {pending.host.id && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={remember}
+                        onChange={(e) => save(e.target.checked)}
+                      />{" "}
+                      Remember this exact command for this host. Future requests
+                      with this host selected can run it without asking.
+                    </label>
+                  )}
+                </>
+              )}
+              <div className="line">
+                <button
+                  onClick={() => {
+                    review(undefined);
+                    append("local", "Cancelled");
+                  }}
+                >
+                  Cancel
+                </button>
+                <button className="primary" onClick={() => submit(pending)}>
+                  {pending.plan.command
+                    ? remember
+                      ? "Approve & save"
+                      : "Run once"
+                    : "Connect"}
+                </button>
+              </div>
+            </div>
+          )}
+          <div ref={bottom} />
+        </div>
+        {run && (
+          <div className="result">
+            <Console
+              key={run.id}
+              pane={run}
+              focused={!config}
+              focus={() => {}}
+              close={() => execute(undefined)}
+              settings={{ ...settings, size: 12 }}
+              report={(s) => {
+                if (s !== "Started") append("local", "SSH · " + s);
+              }}
+            />
+          </div>
+        )}
+        {!run && !pending && (
+          <div className="compose">
+            <div className="line">
+              <select
+                aria-label="SSH target"
+                disabled={busy}
+                value={selected}
+                onChange={(e) => select(e.target.value)}
+              >
+                <option value="">Choose host or mention by name</option>
+                <option value="temp">+ Temporary SSH connection</option>
+                {settings.hosts.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name} · {destination(h)}
+                  </option>
+                ))}
+              </select>
+              <button
+                disabled={busy || !target?.address}
+                title="Connect with SSH"
+                onClick={() => {
+                  warn("");
+                  propose(
+                    { action: "connect", answer: "", command: "" },
+                    target,
+                  );
+                }}
+              >
+                <Server />
+                Connect
+              </button>
+            </div>
+            {selected === "temp" && (
+              <fieldset disabled={busy}>
+                <div className="line">
+                  {(["address", "user", "port"] as const).map((k) => (
+                    <input
+                      aria-label={k}
+                      key={k}
+                      placeholder={
+                        k === "address"
+                          ? "IP or alias"
+                          : k === "user"
+                            ? "Username"
+                            : "Port"
+                      }
+                      value={temp[k]}
+                      onChange={(e) => update({ ...temp, [k]: e.target.value })}
+                    />
+                  ))}
+                </div>
+                <div className="line">
+                  <select
+                    aria-label="Authentication"
+                    value={temp.auth}
+                    onChange={(e) =>
+                      update({ ...temp, auth: e.target.value, key: "" })
+                    }
+                  >
+                    <option value="password">Password prompt</option>
+                    <option value="key">Private key</option>
+                    <option value="agent">SSH agent</option>
+                    <option value="auto">OpenSSH defaults</option>
+                  </select>
+                  {temp.auth === "key" && (
+                    <button
+                      title={temp.key}
+                      onClick={async () => {
+                        const path = await invoke<string | null>("pick", {
+                          kind: "key",
+                        });
+                        if (path) update({ ...temp, key: path });
+                      }}
+                    >
+                      <KeyRound />
+                      {temp.key ? "Change key" : "Pick key"}
+                    </button>
+                  )}
+                </div>
+                <small>Use the SSH prompt for passwords and passphrases.</small>
+              </fieldset>
+            )}
+            <div className="line">
+              <textarea
+                disabled={busy}
+                placeholder="Ask a question… Never paste credentials"
+                value={text}
+                maxLength={3500}
+                onChange={(e) => edit(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    void ask();
+                  }
+                }}
+              />
+              <button
+                title="Send"
+                className="primary"
+                disabled={busy || !text.trim()}
+                onClick={ask}
+              >
+                <ArrowUp />
+              </button>
+            </div>
+            <small>
+              Messages go to OpenRouter and the model provider. SSH output stays
+              here.
+            </small>
+            <div className="line">
+              <button onClick={() => configure(true)}>
+                {ready ? status : "Set API key"}
+              </button>
+              <span className="grow" />
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setHistory([]);
+                  warn("");
+                }}
+              >
+                Clear chat
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+      {config && (
+        <div className="chat-settings">
+          <h2>OpenRouter</h2>
+          <p>
+            Use your own key. Model usage may incur charges. Keep credentials
+            out of messages.
+          </p>
+          <label>
+            Model ID
+            <input
+              value={model}
+              onChange={(e) => {
+                setModel(e.target.value);
+                localStorage.setItem("relay.model", e.target.value);
+              }}
+            />
+          </label>
+          <label>
+            API key · {status}
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder="sk-or-…"
+              value={secret}
+              onChange={(e) => key(e.target.value)}
+            />
+          </label>
+          <div className="line">
+            <button
+              className="primary"
+              disabled={busy || !secret.trim()}
+              onClick={() => changeKey("set")}
+            >
+              Save key
+            </button>
+            <button disabled={busy} onClick={() => changeKey("forget")}>
+              Forget key
+            </button>
+          </div>
+          <p>
+            Relay uses the system keyring. If unavailable, the new key lasts
+            only until quit. Any previous keyring entry may remain.
+          </p>
+          <h2>Saved approvals</h2>
+          <p>
+            Exact commands and host details are saved locally in plaintext,
+            outside backups. Only remember commands you trust.
+          </p>
+          {!approvals.length && <small>No saved commands</small>}
+          {approvals.map((a, i) => (
+            <div className="review" key={i}>
+              <div>{a.label}</div>
+              <pre>{a.command}</pre>
+              <button
+                disabled={busy}
+                onClick={() => store(approvals.filter((_, j) => i !== j))}
+              >
+                <Trash2 />
+                Revoke
+              </button>
+            </div>
+          ))}
+          <button
+            className="back"
+            onClick={() => {
+              configure(false);
+              key("");
+              warn("");
+            }}
+          >
+            Back to chat
+          </button>
+        </div>
+      )}
+      {error && <div className="chat-error">{error}</div>}
+    </section>
+  );
+}

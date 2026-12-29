@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "",
   "scripts": {
-    "test": "tsc --noEmit && cargo test --manifest-path src-tauri/Cargo.toml",
+    "test": "node --test tests/assistant.test.mjs && tsc --noEmit && cargo test --manifest-path src-tauri/Cargo.toml",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",

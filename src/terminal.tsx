@@ -4,9 +4,10 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { X, RotateCw } from "lucide-react";
-import type { Host, Library } from "./main";
+import type { Library } from "./main";
+import type { Host } from "./host";
 
-export type Pane = { id: string; host?: Host };
+export type Pane = { id: string; remote?: string; host?: Host };
 export const send = (id: string, data: string) => invoke("input", { id, data });
 export const diagnostics = "uptime; free -h; df -h /; top -bn1 | head -5";
 export function Console({
@@ -60,7 +61,7 @@ export function Console({
       callback.current("Closed (" + code + ")");
       end(true);
       t.writeln("\r\n[Session closed · " + code + "]");
-      if (host?.reconnect && code === 255 && attempt < 3) {
+      if (!pane.remote && host?.reconnect && code === 255 && attempt < 3) {
         t.writeln("Retrying in 5 seconds…");
         timer = window.setTimeout(() => retry((x) => x + 1), 5000);
       }
@@ -69,6 +70,7 @@ export function Console({
     const ready = invoke("start", {
       id,
       host: host ?? null,
+      remote: pane.remote ?? null,
       cols: t.cols,
       rows: t.rows,
       output,
@@ -136,7 +138,7 @@ export function Console({
         <i className={ended ? "" : "online"} />
         {host?.name || "Local shell"}
         <span className="grow" />
-        {ended && (
+        {ended && !pane.remote && (
           <button onClick={() => retry((a) => a + 1)}>
             <RotateCw />
             Reconnect

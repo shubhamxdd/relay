@@ -33,11 +33,13 @@ import {
   PanelLeft,
   Terminal,
   KeyRound,
+  MessageSquare,
 } from "lucide-react";
+import { Assistant } from "./AssistantPanel";
+
 import { Console, Pane, send, diagnostics } from "./terminal";
 import "./style.css";
-const uid = () =>
-  Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+import { blank, uid, type Host } from "./host";
 const icons = [Server, Database, Cloud, Monitor, HardDrive, SquareTerminal];
 const colors = [
   "#6edbbf",
@@ -47,25 +49,6 @@ const colors = [
   "#ed8cae",
   "#d2d879",
 ];
-const blank = {
-  name: "",
-  address: "",
-  user: "",
-  port: "",
-  group: "",
-  tags: "",
-  auth: "auto",
-  key: "",
-  jump: "",
-  forward: "",
-  favorite: false,
-  reconnect: false,
-  icon: 0,
-  color: 0,
-  last: 0,
-  id: "",
-};
-export type Host = typeof blank;
 const defaults = {
   version: 1,
   hosts: [] as Host[],
@@ -224,6 +207,7 @@ function Editor({
   );
 }
 function App({ initial }: { initial: Library }) {
+  const [assistant, toggleAssistant] = useState(false);
   const [splitSearch, filterSplit] = useState("");
   const [db, set] = useState(initial),
     [page, view] = useState("All hosts"),
@@ -541,6 +525,14 @@ function App({ initial }: { initial: Library }) {
               </button>
             ))}
           </div>
+          <button
+            className={assistant ? "current" : ""}
+            title="OpenRouter assistant"
+            onClick={() => toggleAssistant(!assistant)}
+          >
+            <MessageSquare />
+            Chat
+          </button>
           <button title="New local terminal" onClick={() => open()}>
             <Plus />
           </button>
@@ -788,12 +780,22 @@ function App({ initial }: { initial: Library }) {
         ))}
         <div className="status">
           <HardDrive />
-          Local only
+          Local library
           <span className="grow" />
           <i className={running.length ? "online" : ""} />
           {running.length} open session{running.length === 1 ? "" : "s"}
         </div>
       </main>
+      {assistant && (
+        <Assistant
+          settings={db}
+          connect={(h) => {
+            open(h);
+            toggleAssistant(false);
+          }}
+          close={() => toggleAssistant(false)}
+        />
+      )}
       {modal && (
         <div
           className="overlay"

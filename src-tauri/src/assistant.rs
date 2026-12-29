@@ -5,7 +5,7 @@ use std::{sync::Mutex, time::Duration};
 use tauri::State;
 
 #[derive(Default)]
-pub struct Credentials(Mutex<Option<String>>);
+pub struct Credentials(Mutex<Option<(String, &'static str)>>);
 
 // Only status crosses back into the WebView. Never return a stored key.
 #[tauri::command]
@@ -21,13 +21,13 @@ pub async fn credential(
         let entry = keyring::Entry::new("local.relay.desktop", "openrouter");
         match operation.as_str() {
             "load" => {
-                if secret.is_some() {
-                    return Ok("Ready");
+                if let Some((_, location)) = secret.as_ref() {
+                    return Ok(*location);
                 }
                 if let Ok(entry) = entry {
                     match entry.get_password() {
                         Ok(key) => {
-                            *secret = Some(key);
+                            *secret = Some((key, "System keyring"));
                             return Ok("System keyring");
                         }
                         Err(keyring::Error::NoEntry) => return Ok("No key"),
@@ -43,12 +43,13 @@ pub async fn credential(
                     return Err("Invalid API key format".into());
                 }
                 let saved = entry.is_ok_and(|item| item.set_password(&key).is_ok());
-                *secret = Some(key);
-                Ok(if saved {
+                let location = if saved {
                     "System keyring"
                 } else {
                     "Session only"
-                })
+                };
+                *secret = Some((key, location));
+                Ok(location)
             }
             "forget" => {
                 *secret = None;
@@ -114,7 +115,7 @@ pub async fn ask(
     messages: Vec<Message>,
 ) -> Result<String> {
     let body = payload(model, messages)?;
-    let key = state
+    let (key, _) = state
         .0
         .lock()
         .map_err(|_| "Key unavailable")?

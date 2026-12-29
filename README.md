@@ -37,3 +37,15 @@ Cloud sync and SFTP are outside this build.
 See the [product requirements](doc/PRD.md) for intended behavior and [progress tracker](progress.md) for what works, known limitations and outstanding tests. Update the tracker in the same change as relevant implementation, packaging or verification work.
 
 [Desktop builds](.github/workflows/build.yml) runs on pushes to main, version tags beginning with v, pull requests and manual dispatch. Download the Fedora RPM, Windows NSIS installer or universal macOS DMG from the workflow run's Artifacts section. Builds are unsigned and are not published as releases.
+
+## OpenRouter chat
+
+Open **Chat** in the tab bar. Paste your OpenRouter API key only into the masked API key field in chat settings. The default model ID is `openrouter/auto`. You can replace it with a specific OpenRouter model ID. Requests may incur charges. Relay attempts to store the key in the OS keyring and falls back to process memory when saving fails. **Forget key** clears memory and attempts to remove the keyring entry.
+
+- Pick a saved machine and ask “What’s the CPU usage?” or mention a unique host name in the message. Review the destination and exact command. The built-in CPU, memory, disk and uptime checks target Linux. Other requests can produce custom shell commands. Review them carefully before running them.
+- For a one-off connection, type `connect alice@192.0.2.1:22` or select **Temporary SSH connection**. Select password, key file, agent or OpenSSH defaults, then confirm the connection. Enter passwords and passphrases only in OpenSSH prompts. Key paths are selected locally.
+- Choosing **Approve & save** allows a matching command to run on future requests with that same saved host selected. This permission is exact, including the command text and connection profile. External SSH config changes can still change an alias destination. Revoke approvals in chat settings before changing aliases. Approvals are stored locally in plaintext outside backups. Never save commands containing secrets.
+- Commands use a separate SSH process. Read output in the inline terminal and close it to continue chatting. Closing the panel ends its command session and clears the conversation. Closing the local SSH process does not guarantee a remote task has stopped.
+- Ordinary chat sends up to 12 recent user and assistant messages to OpenRouter and the selected model provider. Anything typed into a message, including a host name, can leave the device. The credential filter catches only common patterns. Never paste secrets. Relay does not automatically send terminal output, host profiles, SSH credentials or the saved approvals list. Direct `connect user@host` requests use local parsing.
+
+Use Node.js 24 or newer for the TypeScript-based assistant tests. Linux builds also require D-Bus development headers (`dbus-devel` on Fedora).

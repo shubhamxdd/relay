@@ -14,17 +14,20 @@ Update this file with every relevant change. Keep the feature summary accurate, 
 | Terminals | Local shell, tabs, splits, multiple destinations per tab, snippets, tab broadcast, font settings and two themes | Shell supplies history. Panes share one split direction. Resources inserts Linux commands for review and execution. Test remote sessions, clipboard and reconnect behavior. |
 | Desktop and data | Tray menu, local session events, JSON backup and restore | Check tray support on the target desktop and backup round trips. Backups are plaintext and exclude private key files. Use one running app instance to avoid conflicting library writes. |
 | Distribution | Fedora 45 x86_64 executable and unsigned RPM. GitHub Actions definitions for Fedora, Windows x64 and universal macOS | Fedora and Windows builds passed on GitHub. The macOS job was cancelled. Platform installation, signing and notarization remain unverified. |
-| Assistant | OpenRouter backend, keyring with session fallback and separate SSH command sessions on the feature branch | Chat integration and end-to-end verification pending. |
+| Assistant | OpenRouter panel, configurable model, keyring with session fallback, temporary connections, Linux metrics and custom commands. Separate SSH command sessions with one-time or revocable exact approvals. | Feature branch only. Live API, OS keyring persistence and real remote shell behavior remain unverified. Output is shown locally and is not sent back to the model. |
 | Later scope | SFTP and cloud sync are deferred | Plan after the local SSH workflow is tested. |
 
 ## Verification record
 
 - Fedora 45 standalone release opened with the development server stopped and initialized an isolated SQLite database.
 - Native Tauri smoke tests confirmed local shell input/output and three local sessions across two tabs. Browser tests used simulated host data for creation, import, tab switching and splitting.
-- TypeScript checks, Vite production build and four Rust tests passed. Rust coverage includes alias parsing, invalid ports, SSH options and respecting config defaults.
+- TypeScript checks, Vite production build and six Rust tests passed. Rust coverage includes SSH options, aliases, API payloads and common credential patterns. Five assistant tests passed for approval scope, parsing, metric mapping, credential hints and target matching.
 - The Fedora desktop entry validated. RPM header and payload digests passed. The RPM is unsigned. Installation and upgrades have not been tested.
 
 ## Next verification
+
+- [ ] Use a real OpenRouter key to test a conversation, invalid key errors, keyring persistence and key removal. Verify the fallback with an unavailable keyring.
+- [ ] Check CPU, RAM, disk, uptime, custom command approval and revocation on an authorized Linux SSH host. Check temporary password and private key connections.
 
 - [ ] Test a real password login and private key login on authorized hosts, including a failed attempt and a known host prompt.
 - [ ] Test agent access, jump hosts, tunnels and reconnect behavior. Confirm closing a pane releases its tunnel.
@@ -35,6 +38,8 @@ Update this file with every relevant change. Keep the feature summary accurate, 
 ## Change history
 
 ### 2026-12-29
+
+- Added the chat sidebar, review and cancellation controls, remembered commands scoped to a saved profile, local temporary connection form and inline results. Simulated browser checks passed for key setup, credential filtering, CPU review, cancellation, saved approval reuse and revocation, and temporary agent connections. Verified the one-second CPU sample locally. The standalone Fedora build initialized a clean library. Unsigned RPM release 2 passed header and payload digest checks. No real credentials or remote hosts were used.
 
 - Defined the optional chat workflow in the PRD. Added Rust commands for OpenRouter, OS credential storage and isolated remote commands. Added the Fedora CI D-Bus development dependency. Six Rust tests passed, including payload and credential checks. Verified SSH argument parsing with a synthetic destination and no connection. Live API, keyring and remote SSH checks remain pending.
 
