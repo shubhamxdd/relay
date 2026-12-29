@@ -16,7 +16,8 @@ Update this file with every relevant change. Keep the feature summary accurate, 
 | Distribution | Fedora 45 x86_64 executable and unsigned RPM. GitHub Actions definitions for Fedora, Windows x64 and universal macOS | Fedora and Windows builds passed on GitHub. The macOS job was cancelled. Platform installation, signing and notarization remain unverified. |
 | Assistant | OpenRouter panel, configurable model, keyring with session fallback, temporary connections, Linux metrics and custom commands. Raw response preview and JSON export, Markdown replies, 200-message local history and revocable exact approvals. Machine mentions, main-terminal execution, local command status and optional reviewed AI summaries. | Feature branch only. Live API, OS keyring persistence and real remote shell behavior remain unverified. Automatic dispatch needs a recognizable bracketed-paste shell prompt. Only manually reviewed and explicitly submitted output is shared. |
 | Host health | SSH reachability indicator, Linux CPU, memory and root disk bars, opt-in unattended key or agent checks while browsing Hosts | Hollow means unconfirmed. Windows lacks shared SSH channels. Real fleet and proxy behavior still need testing. |
-| Later scope | SFTP and cloud sync are deferred | Plan after the local SSH workflow is tested. |
+| Next priority | SFTP file manager | Plan local and remote browsing, transfers, remote editing and overwrite confirmation. |
+| Later scope | Android APK and optional cloud sync | Android needs an embedded SSH client, platform credential storage and mobile controls. |
 
 ## Verification record
 
@@ -39,6 +40,8 @@ Update this file with every relevant change. Keep the feature summary accurate, 
 ## Change history
 
 ### 2026-12-29
+
+- Prioritized SFTP and recorded the Android APK as a later project in the PRD and README.
 
 - Set `reasoning.enabled` to `false` in the shared OpenRouter request for chat and output summaries. Verified the payload with the Rust test suite. All 13 Rust tests, nine assistant tests and TypeScript checks passed locally.
 

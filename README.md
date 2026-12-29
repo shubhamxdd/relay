@@ -38,7 +38,7 @@ CPU is sampled over one second, RAM uses Linux available memory and Disk shows u
 
 On Fedora the default database is ~/.local/share/local.relay.desktop/relay.sqlite. Settings can export and restore JSON backups. Restore replaces the current library. Only restore trusted backups. The database and backups store plaintext profiles, key paths, snippets, preferences and up to 300 session events. OpenSSH handles credentials and known hosts. Relay does not record terminal output or passwords. SSH configuration, private key files and shell history are separate from backups.
 
-Cloud sync and SFTP are outside this build.
+The next priority is an SFTP file manager. Android APK support and optional cloud sync are planned for later. See the [product requirements](doc/PRD.md) for the scope.
 
 ## Project reference
 

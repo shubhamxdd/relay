@@ -84,9 +84,13 @@ Build from locked dependencies and retain platform installers for testing. The a
 6. Restore a backup into a clean library. Verify organizational metadata and settings survive, private keys remain external and malformed input cannot overwrite valid records.
 7. Install, launch, hide, restore and quit on each supported desktop. Verify keyboard navigation, local shell operation and persistence across restart.
 
-## Later scope
+## Next priority
 
 - **SFTP** should offer local and remote browsing, drag-and-drop transfers, uploads, downloads, remote editing, overwrite confirmation and transfer errors.
+
+## Later scope
+
+- **Android APK** should support personal SSH access on Android through Tauri 2. Use an embedded SSH client for remote sessions, Android credential storage and a touch-friendly terminal with on-screen keyboard support. Adapt desktop-only features such as the tray and desktop file picker. Verify authentication and file transfers on a device before distributing a signed APK.
 - **Optional cloud sync** should preserve standalone local use. Define encryption, recovery, conflict handling and which fields may sync before enabling it. Never silently upload an existing library.
 
-Team administration, shared vaults, hosted server management and mobile clients are outside the personal desktop scope.
+Team administration, shared vaults and hosted server management are outside the personal scope.
