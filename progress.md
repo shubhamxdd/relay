@@ -39,6 +39,7 @@ Update this file with every relevant change. Keep the feature summary accurate, 
 ## Change history
 
 ### 2026-12-29
+- Added saved machine @ mentions with keyboard and mouse completion. Unknown or conflicting tags block dispatch. TypeScript and seven assistant tests passed, including tag parsing, duplicate names and completion.
 
 - Added OpenSSH connection sharing, focused chat target, combined resource requests and host health. Tested real loopback SSH with disposable keys. Two samples used one authenticated connection, and a separate noninteractive key check succeeded. Browser tests with simulated data passed for card and compact layouts, reachability, usage, background opt-in, active target and combined approval. The standalone Fedora release initialized a clean library and unsigned RPM release 3 passed digest verification. No user machines were contacted.
 

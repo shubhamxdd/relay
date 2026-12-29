@@ -49,6 +49,7 @@ Store profiles, organization, preferences, snippets and connection events in a v
 Request passwords and passphrases through OpenSSH. Keep key material in user-selected files. Exclude secrets and key contents from application records, logs, backups and diagnostics. Treat snippets as user-authored plaintext and discourage embedding secrets. Any future credential saving must be opt-in and use the OS credential store.
 
 ### 5. Ask the optional OpenRouter assistant
+- Support @ mentions of saved machines in natural language, with local autocomplete and explicit resolution of ambiguous names. Unknown tags must never fall back to another host.
 - Render Markdown replies and retain chat messages locally across restarts. Allow clearing stored messages without changing approvals. Exclude terminal data and local action events.
 
 - Let the user bring an OpenRouter API key and select a model. Use the OS keyring where available and clearly indicate a session-only fallback. Provide a way to remove the key. Keep library and SSH features usable with AI disabled.

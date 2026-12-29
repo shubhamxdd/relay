@@ -72,3 +72,36 @@ test("targets resolve locally and retain ambiguous matches", () => {
     2,
   );
 });
+
+import { hostTag, mentionAt, resolveMention } from "../src/assistant.ts";
+test("explicit machine tags are exact and do not capture SSH usernames", () => {
+  const aws = { ...host, name: "aws-micro" };
+  const other = { ...aws, name: "aws--micro", id: "2" };
+  const list = [aws, other];
+  assert.equal(
+    resolveMention("hey in @aws--micro, run uptime", list, "1").host,
+    other,
+  );
+  assert.equal(resolveMention("check @AWS-MICRO.", list, "").host, aws);
+  assert.deepEqual(resolveMention("connect alice@aws-micro", list, ""), {});
+  assert.ok(resolveMention("run on @aws", list, "1").error);
+  assert.ok(
+    resolveMention("run on @aws-micro and @aws--micro", list, "").error,
+  );
+  assert.ok(
+    resolveMention("run on @aws-micro", [aws, { ...aws, id: "3" }], "").error,
+  );
+});
+test("tag completion handles cursor edits and names with spaces", () => {
+  const h = { ...host, name: "Dev DB" };
+  assert.equal(
+    resolveMention("in " + hostTag(h) + " run uptime", [h], "").host,
+    h,
+  );
+  assert.deepEqual(mentionAt("on @xyz do", 5), {
+    start: 3,
+    end: 7,
+    query: "x",
+  });
+  assert.equal(mentionAt("me@xyz", 6), null);
+});

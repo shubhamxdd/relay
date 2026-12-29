@@ -15,6 +15,9 @@ import { Console, type Pane } from "./terminal";
 import {
   allowed,
   findTargets,
+  hostTag,
+  mentionAt,
+  resolveMention,
   localConnect,
   parseReply,
   sensitive,
@@ -91,6 +94,34 @@ export function Assistant({
     [pending, review] = useState<Request>(),
     [run, execute] = useState<Pane>(),
     [approvals, setApprovals] = useState(readApprovals);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const [mention, suggest] = useState<ReturnType<typeof mentionAt>>(null);
+  const [highlight, choose] = useState(0);
+  const suggestions = mention
+    ? settings.hosts
+        .filter((h) =>
+          [h.name, h.address, h.group].some((v) =>
+            v.toLowerCase().includes(mention.query),
+          ),
+        )
+        .slice(0, 8)
+    : [];
+  function updateMention(input: HTMLTextAreaElement) {
+    suggest(mentionAt(input.value, input.selectionStart));
+    choose(0);
+  }
+  function complete(h: Host) {
+    if (!mention) return;
+    const head = text.slice(0, mention.start) + hostTag(h) + " ";
+    edit(head + text.slice(mention.end).trimStart());
+    select(h.id);
+    suggest(null);
+    warn("");
+    requestAnimationFrame(() => {
+      composer.current?.focus();
+      composer.current?.setSelectionRange(head.length, head.length);
+    });
+  }
   const [remember, save] = useState(false);
   const live = useRef(true),
     bottom = useRef<HTMLDivElement>(null);
@@ -241,6 +272,23 @@ export function Assistant({
       );
       return;
     }
+    suggest(null);
+    const tag = resolveMention(question, settings.hosts, selected);
+    if (tag.error) {
+      warn(tag.error);
+      return;
+    }
+    if (
+      tag.host &&
+      /^(?:please )?(?:connect(?: me)?(?: to)?|ssh(?: to)?)\s+@(?:\[[^\]]+\]|[\w.-]+)$/i.test(
+        question,
+      )
+    ) {
+      select(tag.host.id);
+      edit("");
+      propose({ action: "connect", answer: "", command: "" }, tag.host);
+      return;
+    }
     const direct = localConnect(question);
     if (direct) {
       const [, user, address, port] = direct;
@@ -276,6 +324,7 @@ export function Assistant({
       return;
     }
     if (
+      !tag.host &&
       /^(?:please\s+)?(?:connect|ssh)\s/i.test(question) &&
       /@|(?:\d{1,3}\.){3}\d{1,3}/.test(question)
     ) {
@@ -296,7 +345,9 @@ export function Assistant({
       warn("Enter a model ID.");
       return;
     }
-    const matches = findTargets(question, settings.hosts);
+    const matches = tag.host
+      ? [tag.host]
+      : findTargets(question, settings.hosts);
     if (matches.length > 1 && !matches.some((h) => h.id === selected)) {
       warn("Select the intended machine before sending.");
       return;
@@ -357,7 +408,7 @@ export function Assistant({
             <div className="welcome">
               <h2>Ask about a machine</h2>
               <p>
-                Pick a host or mention its name. For a new connection, type{" "}
+                Type @ to tag a saved machine. For a new connection, type{" "}
                 <code>connect user@192.0.2.1</code> without a password.
               </p>
               {[
@@ -547,13 +598,76 @@ export function Assistant({
               </fieldset>
             )}
             <div className="line">
+              {mention && suggestions.length > 0 && (
+                <div
+                  className="mentions"
+                  role="listbox"
+                  aria-label="Saved machines"
+                >
+                  {suggestions.map((h, i) => (
+                    <button
+                      key={h.id}
+                      role="option"
+                      aria-selected={i === highlight}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => complete(h)}
+                    >
+                      <Server />
+                      <span>{hostTag(h)}</span>
+                      <small>{destination(h)}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
               <textarea
+                ref={composer}
+                onClick={(e) => updateMention(e.currentTarget)}
+                onBlur={() => suggest(null)}
                 disabled={busy}
-                placeholder="Ask a question… Never paste credentials"
+                placeholder="Ask about @machine… Never paste credentials"
                 value={text}
                 maxLength={3500}
-                onChange={(e) => edit(e.target.value)}
+                onChange={(e) => {
+                  edit(e.target.value);
+                  updateMention(e.currentTarget);
+                }}
                 onKeyDown={(e) => {
+                  if (
+                    mention &&
+                    suggestions.length &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    if (e.key === "Escape") {
+                      e.stopPropagation();
+                      suggest(null);
+                      return;
+                    }
+                    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                      e.preventDefault();
+                      const next =
+                        (highlight +
+                          (e.key === "ArrowUp" ? -1 : 1) +
+                          suggestions.length) %
+                        suggestions.length;
+                      choose(next);
+                      e.currentTarget.parentElement
+                        ?.querySelectorAll("button[role=option]")
+                        [next]?.scrollIntoView({ block: "nearest" });
+                      return;
+                    }
+                    if (
+                      e.key === "Tab" ||
+                      (e.key === "Enter" &&
+                        !e.shiftKey &&
+                        !suggestions.some(
+                          (h) => h.name.toLowerCase() === mention.query,
+                        ))
+                    ) {
+                      e.preventDefault();
+                      complete(suggestions[highlight] ?? suggestions[0]);
+                      return;
+                    }
+                  }
                   if (
                     e.key === "Enter" &&
                     !e.shiftKey &&

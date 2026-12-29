@@ -186,3 +186,36 @@
 .reply > :last-child {
   margin-bottom: 0;
 }
+.compose .line:has(textarea) {
+  flex-wrap: wrap;
+}
+.mentions {
+  width: 100%;
+  max-height: 135px;
+  overflow: auto;
+  border: 1px solid #414952;
+  border-radius: 8px;
+  background: #171a20;
+}
+.mentions button {
+  background: none;
+  width: 100%;
+  justify-content: start;
+  text-align: left;
+  gap: 8px;
+}
+.mentions span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 58%;
+}
+.mentions small {
+  margin-left: auto;
+  white-space: nowrap;
+  max-width: 45%;
+}
+.mentions button[aria-selected="true"],
+.mentions button:hover {
+  color: var(--accent);
+  background: #25423e;
+}

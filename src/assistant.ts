@@ -103,3 +103,60 @@ export function allowed(approvals: Approval[], h: Host, plan: Plan) {
     )
   );
 }
+
+export function hostTag(host: Host) {
+  const name = host.name || host.address;
+  return /^[\w.-]+$/.test(name) && !name.endsWith(".")
+    ? "@" + name
+    : "@[" + name + "]";
+}
+
+export function mentionAt(text: string, cursor: number) {
+  const m = /(?:^|[\s(])@([\w.-]*)$/.exec(text.slice(0, cursor));
+  if (!m) return null;
+  return {
+    start: cursor - m[1].length - 1,
+    end: cursor + (text.slice(cursor).match(/^[\w.-]*/)?.[0].length ?? 0),
+    query: m[1].toLowerCase(),
+  };
+}
+
+export function resolveMention(
+  question: string,
+  hosts: Host[],
+  chosen: string,
+) {
+  const names = [
+    ...new Set(
+      Array.from(
+        question.matchAll(
+          /(?:^|[\s(])@(?:\[([^\]\n]+)\]|([\w.-]+))(?=[\s,!?;:)]|$)/g,
+        ),
+        (m) => (m[1] ?? m[2].replace(/\.$/, "")).toLowerCase(),
+      ),
+    ),
+  ];
+  if (!names.length)
+    return /(?:^|[\s(])@/.test(question)
+      ? { error: "Choose a saved machine after @." }
+      : {};
+  if (names.length > 1) return { error: "Choose one machine per request." };
+  const matches = hosts.filter(
+    (h) => (h.name || h.address).toLowerCase() === names[0],
+  );
+  if (!matches.length)
+    return {
+      error:
+        "Unknown machine @" +
+        names[0] +
+        ". Choose a saved host from the @ menu.",
+    };
+  const host =
+    matches.length === 1 ? matches[0] : matches.find((h) => h.id === chosen);
+  return host
+    ? { host }
+    : {
+        error:
+          "Several machines have that name. Pick the target in the host selector.",
+      };
+}
