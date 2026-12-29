@@ -146,3 +146,27 @@ test("unrelated markers, login prompts, editors and partial lines cannot trigger
   ])
     assert.equal(idlePrompt(term), false);
 });
+
+import { retryDelay } from "../src/connection.ts";
+test("retry only temporary transport failures with bounded backoff", () => {
+  const timeout =
+    "ssh: connect to host example.test port 22: Connection timed out\r\n";
+  assert.deepEqual(
+    [0, 1, 2, 3].map((n) => retryDelay(255, timeout, n)),
+    [5, 10, 20, 0],
+  );
+  assert.equal(retryDelay(0, timeout, 0), 0);
+  assert.equal(
+    retryDelay(255, "client_loop: send disconnect: Broken pipe", 0),
+    5,
+  );
+  for (const reason of [
+    "Permission denied (publickey).",
+    "Host key verification failed.",
+    "Connection closed by UNKNOWN port 65535",
+    "",
+    timeout + "Permission denied",
+  ]) {
+    assert.equal(retryDelay(255, reason, 0), 0);
+  }
+});

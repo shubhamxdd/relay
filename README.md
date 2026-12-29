@@ -13,8 +13,8 @@ For development install Rust, Node.js, npm, OpenSSH, the WebKitGTK 4.1 and GTK 3
 - Choose **New host**. Enter a hostname or IP address and your username. Leave the port blank to respect OpenSSH config. The usual default is 22.
 - Choose **Password** to enter your password when prompted. **Private key** references a file on disk. **Public key / agent** lets SSH use public key authentication including your running agent. **OpenSSH defaults** follows your client configuration.
 - **Import SSH config** adds literal Host aliases from ~/.ssh/config. Import skips wildcard patterns, Include files and duplicate addresses. OpenSSH resolves alias settings on connection. Aliases in included files can be added by hand.
-- Select a host card to connect. Verify the server fingerprint before accepting a new host key. An open session means the terminal process is running, including during authentication. Recent hosts are ordered by last connection attempt.
-- Connection options accept a jump host such as user@bastion and one local tunnel such as 8080:localhost:80. The tunnel listens on IPv4 loopback while the session is active. Optional retry runs up to three times on SSH exit 255, including authentication failures.
+- Select a host card to connect. Verify the server fingerprint before accepting a new host key. The terminal shows Connecting until Relay recognizes a shell prompt. Custom prompts and shells without bracketed paste may stay in this state. Recent hosts are ordered by last connection attempt.
+- Connection options accept a jump host such as user@bastion and one local tunnel such as 8080:localhost:80. The tunnel listens on IPv4 loopback while the session is active. Relay uses a 15-second connection timeout and sends keepalives every 30 seconds. Optional retries wait 5, 10 and 20 seconds after recognized network failures. Failed logins and host key errors require manual action. Cancel a scheduled retry from the terminal header. Reconnecting starts a fresh shell and preserves scrollback.
 - Click the split icons to duplicate the current shell or connection. **+ Host** adds another machine to the tab. All panes share the tab's split direction. **Broadcast** sends one command to every pane in the current tab. Check the prompts first. **Resources** inserts a Linux CPU, memory and disk command. Press Enter to run it.
 - Use the shell's up arrow for history. Snippets insert text into the selected pane. Avoid saving secrets in snippets. Closing a tab ends its sessions. The tray menu supports hide, show and quit on desktops that display AppIndicators.
 
@@ -25,6 +25,14 @@ For development install Rust, Node.js, npm, OpenSSH, the WebKitGTK 4.1 and GTK 3
 | Ctrl Shift T | Local terminal |
 | Ctrl Shift W | Close focused pane |
 | Ctrl Shift C / V | Copy selection / paste |
+
+## SFTP
+
+Open the folder button on a host card or **SFTP** in the terminal toolbar. Relay uses the saved SSH profile and can share a matching OpenSSH connection on Fedora and macOS. If needed, respond to the SSH prompt in the dialog. Verify the fingerprint before accepting a new host key.
+
+- Browse the local and remote folders, enter a path and press Enter, or filter by filename. Drag a regular file across the panes or use the transfer arrows. Each transfer targets the opposite pane's current folder.
+- Confirm replacements when prompted. Relay stages transfers under temporary names. Remote overwrites require the OpenSSH atomic rename extension. An interrupted upload can leave a hidden `.relay-*.part` file. Reconnect and retry manually.
+- Use the pencil to edit UTF-8 text up to 1 MiB. Relay checks for changes since opening the file before saving. Saving replaces the file through a temporary copy, which can change ownership and extended attributes.
 
 ## Host health
 
@@ -38,7 +46,7 @@ CPU is sampled over one second, RAM uses Linux available memory and Disk shows u
 
 On Fedora the default database is ~/.local/share/local.relay.desktop/relay.sqlite. Settings can export and restore JSON backups. Restore replaces the current library. Only restore trusted backups. The database and backups store plaintext profiles, key paths, snippets, preferences and up to 300 session events. OpenSSH handles credentials and known hosts. Relay does not record terminal output or passwords. SSH configuration, private key files and shell history are separate from backups.
 
-The next priority is an SFTP file manager. Android APK support and optional cloud sync are planned for later. See the [product requirements](doc/PRD.md) for the scope.
+Android APK support and optional cloud sync are planned for later. See the [product requirements](doc/PRD.md) for the scope.
 
 ## Project reference
 

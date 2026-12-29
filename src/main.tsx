@@ -38,6 +38,7 @@ import {
 import { useHealth, Meters, StatusDot } from "./Health";
 import { fingerprint } from "./assistant";
 import type { ShellJob } from "./shell";
+import { Files } from "./Files";
 import { Assistant } from "./AssistantPanel";
 
 import { Console, Pane, send, diagnostics } from "./terminal";
@@ -208,7 +209,7 @@ function Editor({
             checked={h.reconnect}
             onChange={() => set({ ...h, reconnect: !h.reconnect })}
           />{" "}
-          Retry SSH errors up to 3 times
+          Retry temporary network failures up to 3 times
         </label>
       </details>
       <footer>
@@ -225,6 +226,7 @@ function Editor({
   );
 }
 function App({ initial }: { initial: Library }) {
+  const [files, setFiles] = useState<Host>();
   const [job, setJob] = useState<ShellJob>();
   const [assistant, toggleAssistant] = useState(false);
   const [splitSearch, filterSplit] = useState("");
@@ -239,6 +241,7 @@ function App({ initial }: { initial: Library }) {
     [collapsed, collapse] = useState(false),
     [running, track] = useState<string[]>([]),
     [cmd, command] = useState("");
+  const [shells, setShells] = useState<string[]>([]);
   const find = useRef<HTMLInputElement>(null);
   useEffect(() => {
     document
@@ -370,6 +373,11 @@ function App({ initial }: { initial: Library }) {
       setTabs(next);
       if (active === t.id) select(next.at(-1)?.id || "");
     }
+    setShells((ids) =>
+      ids.filter(
+        (id) => !t.panes.some((x) => x.id === id && !rest.includes(x)),
+      ),
+    );
     track((ids) =>
       ids.filter(
         (id) => !t.panes.some((x) => x.id === id && !rest.includes(x)),
@@ -444,6 +452,7 @@ function App({ initial }: { initial: Library }) {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (files) return;
       if (e.key === "Escape") {
         show("");
         warn("");
@@ -727,6 +736,15 @@ function App({ initial }: { initial: Library }) {
                           />
                         </button>
                         <button
+                          title="Open SFTP"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setFiles(h);
+                          }}
+                        >
+                          <Folder />
+                        </button>
+                        <button
                           title="Edit host"
                           onClick={(e) => {
                             e.stopPropagation();
@@ -738,7 +756,16 @@ function App({ initial }: { initial: Library }) {
                       </div>
                       <Meters reading={reading(h)} />
                       <div className="line meta">
-                        {live ? "Open" : h.group || "SSH"}
+                        {live
+                          ? tabs.some((t) =>
+                              t.panes.some(
+                                (p) =>
+                                  p.host?.id === h.id && shells.includes(p.id),
+                              ),
+                            )
+                            ? "Shell ready"
+                            : "Connecting"
+                          : h.group || "SSH"}
                         <span className="grow">{h.tags}</span>
                         <ArrowUpRight />
                       </div>
@@ -777,6 +804,16 @@ function App({ initial }: { initial: Library }) {
                 <Plus />
                 Host
               </button>
+              {t.panes.find((p) => p.id === t.focus)?.host && (
+                <button
+                  onClick={() =>
+                    setFiles(t.panes.find((p) => p.id === t.focus)?.host)
+                  }
+                >
+                  <Folder />
+                  SFTP
+                </button>
+              )}
               <button
                 title="Insert Linux resource commands, then press Enter"
                 onClick={() => {
@@ -819,9 +856,14 @@ function App({ initial }: { initial: Library }) {
                   }}
                   close={() => close(t, p)}
                   report={(status) => {
+                    setShells((ids) =>
+                      status === "Shell ready"
+                        ? [...ids.filter((id) => id !== p.id), p.id]
+                        : ids.filter((id) => id !== p.id),
+                    );
                     track((ids) =>
-                      status === "Started"
-                        ? [...ids, p.id]
+                      status === "Connecting" || status === "Shell ready"
+                        ? [...ids.filter((id) => id !== p.id), p.id]
                         : ids.filter((x) => x !== p.id),
                     );
                     set((d) => ({
@@ -857,6 +899,7 @@ function App({ initial }: { initial: Library }) {
           close={() => toggleAssistant(false)}
         />
       )}
+      {files && <Files host={files} close={() => setFiles(undefined)} />}
       {modal && (
         <div
           className="overlay"

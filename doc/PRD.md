@@ -62,6 +62,10 @@ Request passwords and passphrases through OpenSSH. Keep key material in user-sel
 - Let users refuse an action, approve once or remember an exact command for a specific saved destination. Allow reviewing and revoking saved approvals. A different command, account or destination requires a new decision. Never treat a model reply as user approval.
 - Default to the focused machine. Use the matching interactive shell in the main workspace, preserving its directory and environment. Open a main tab only when needed. Wait for a usable shell prompt, show the exit status in chat and offer optional editable output review for an AI summary. Never run actions from a summary response. Support a combined CPU, memory and disk request. Never replay a failed command automatically. Cancel a pending request without starting SSH, and make it possible to stop running commands.
 
+### 6. Manage files with SFTP
+
+Open a two-pane file browser from a saved host or terminal. Support local and remote browsing, drag-and-drop transfers, uploads, downloads, remote editing, overwrite confirmation and transfer errors. Reuse a matching authenticated connection when available. Preserve the destination on failed transfers and check for intervening edits before saving.
+
 ## Delivery and quality
 
 The desktop architecture uses Tauri with a Rust backend, React and TypeScript interface, xterm.js and native pseudoterminals. Pass SSH arguments directly to the client. Validate host options and ports, and report a missing SSH executable clearly.
@@ -83,10 +87,6 @@ Build from locked dependencies and retain platform installers for testing. The a
 5. Start a local tunnel, verify it is loopback-only, then close its session and confirm the port is released. Interrupt a session and verify retries are bounded and cancellable.
 6. Restore a backup into a clean library. Verify organizational metadata and settings survive, private keys remain external and malformed input cannot overwrite valid records.
 7. Install, launch, hide, restore and quit on each supported desktop. Verify keyboard navigation, local shell operation and persistence across restart.
-
-## Next priority
-
-- **SFTP** should offer local and remote browsing, drag-and-drop transfers, uploads, downloads, remote editing, overwrite confirmation and transfer errors.
 
 ## Later scope
 
