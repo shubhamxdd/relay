@@ -22,9 +22,28 @@ import {
   type Approval,
   type Plan,
 } from "./assistant";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import "./assistant.css";
 
 type Entry = { role: "user" | "assistant" | "local"; content: string };
+const historyKey = "relay.chat.v1";
+function readHistory(): Entry[] {
+  try {
+    const data = JSON.parse(localStorage.getItem(historyKey) || "[]");
+    return Array.isArray(data)
+      ? data
+          .filter(
+            (m) =>
+              ["assistant", "user"].includes(m?.role) &&
+              typeof m.content === "string",
+          )
+          .slice(-200)
+      : [];
+  } catch {
+    return [];
+  }
+}
 type Request = { plan: Plan; host: Host };
 const storage = "relay.approvals.v1";
 function readApprovals(): Approval[] {
@@ -61,7 +80,7 @@ export function Assistant({
     [model, setModel] = useState(
       localStorage.getItem("relay.model") || "openrouter/auto",
     );
-  const [history, setHistory] = useState<Entry[]>([]),
+  const [history, setHistory] = useState<Entry[]>(readHistory),
     [text, edit] = useState(""),
     [busy, wait] = useState(false),
     [error, warn] = useState("");
@@ -97,6 +116,15 @@ export function Assistant({
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
   }, [history, run, pending, busy]);
+  useEffect(() => {
+    try {
+      const saved = history.filter((m) => m.role !== "local").slice(-200);
+      if (saved.length) localStorage.setItem(historyKey, JSON.stringify(saved));
+      else localStorage.removeItem(historyKey);
+    } catch {
+      warn("Could not update local chat history. Check available storage.");
+    }
+  }, [history]);
   function append(role: Entry["role"], content: string) {
     setHistory((h) => [...h, { role, content }]);
   }
@@ -330,8 +358,24 @@ export function Assistant({
             </div>
           )}
           {history.map((m, i) => (
-            <div key={i} className={"bubble " + m.role}>
-              {m.content}
+            <div
+              key={i}
+              className={
+                "bubble " + (m.role === "assistant" ? "reply" : m.role)
+              }
+            >
+              {m.role === "assistant" ? (
+                <Markdown
+                  remarkPlugins={[remarkGfm]}
+                  skipHtml
+                  disallowedElements={["img", "a", "input"]}
+                  unwrapDisallowed
+                >
+                  {m.content}
+                </Markdown>
+              ) : (
+                m.content
+              )}
             </div>
           ))}
           {busy && <p>Working…</p>}
@@ -515,8 +559,8 @@ export function Assistant({
               </button>
             </div>
             <small>
-              Messages go to OpenRouter and the model provider. SSH output stays
-              here.
+              Chat is saved locally. Messages go to OpenRouter and the model
+              provider. SSH output stays here.
             </small>
             <div className="line">
               <button onClick={() => configure(true)}>

@@ -39,6 +39,8 @@ Update this file with every relevant change. Keep the feature summary accurate, 
 
 ### 2026-12-29
 
+- Fixed chat reply width and Markdown rendering. Added local history for the last 200 user and assistant messages. Frontend build and browser checks passed for Markdown, image blocking, layout, reload and clearing history.
+
 - Added the chat sidebar, review and cancellation controls, remembered commands scoped to a saved profile, local temporary connection form and inline results. Simulated browser checks passed for key setup, credential filtering, CPU review, cancellation, saved approval reuse and revocation, and temporary agent connections. Verified the one-second CPU sample locally. The standalone Fedora build initialized a clean library. Unsigned RPM release 2 passed header and payload digest checks. No real credentials or remote hosts were used.
 
 - Defined the optional chat workflow in the PRD. Added Rust commands for OpenRouter, OS credential storage and isolated remote commands. Added the Fedora CI D-Bus development dependency. Six Rust tests passed, including payload and credential checks. Verified SSH argument parsing with a synthetic destination and no connection. Live API, keyring and remote SSH checks remain pending.

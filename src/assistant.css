@@ -140,3 +140,49 @@
     display: none;
   }
 }
+.bubble.reply {
+  white-space: normal;
+  min-width: 0;
+}
+.reply :is(p, ul, ol, pre, blockquote, table, h1, h2, h3, h4) {
+  color: inherit;
+  margin: 0.65em 0;
+  font-size: inherit;
+}
+.reply :is(h1, h2, h3) {
+  font-size: 1.12em;
+}
+.reply :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.reply :is(strong, em) {
+  display: inline;
+  white-space: normal;
+  overflow: visible;
+}
+.reply pre,
+.reply table {
+  display: block;
+  overflow-x: auto;
+  background: #17191e;
+  border-radius: 6px;
+  padding: 9px;
+}
+.reply pre code {
+  color: inherit;
+  white-space: pre;
+}
+.reply :is(th, td) {
+  padding: 4px 7px;
+  border: 1px solid #444b55;
+}
+.reply blockquote {
+  padding-left: 10px;
+  border-left: 2px solid var(--accent);
+}
+.reply > :first-child {
+  margin-top: 0;
+}
+.reply > :last-child {
+  margin-bottom: 0;
+}
