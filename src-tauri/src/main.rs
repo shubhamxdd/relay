@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod askpass;
 mod assistant;
 mod health;
+mod sftp;
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use rusqlite::Connection;
 use serde::Deserialize;
@@ -49,6 +51,8 @@ fn arguments(h: Host) -> Result<Vec<String>> {
         return Err("Check hostname, username and jump host".into());
     }
     let mut a = vec![
+        "-o".into(),
+        "ConnectTimeout=15".into(),
         "-o".into(),
         "ServerAliveInterval=30".into(),
         "-o".into(),
@@ -143,7 +147,11 @@ fn start(
     let pair = native_pty_system().openpty(size(cols, rows)).map_err(err)?;
     let mut reader = pair.master.try_clone_reader().map_err(err)?;
     let mut writer = pair.master.take_writer().map_err(err)?;
-    let mut child = pair.slave.spawn_command(cmd).map_err(err)?;
+    let mut child = pair.slave.spawn_command(cmd).map_err(|e| {
+        format!(
+            "Could not start terminal. Check that OpenSSH is installed for remote sessions. {e}"
+        )
+    })?;
     drop(pair.slave);
     // Keep blocked writes (e.g. a large paste) off the UI thread.
     let (queue, input) = std::sync::mpsc::channel::<String>();
@@ -181,6 +189,8 @@ fn input(s: State<Sessions>, id: String, data: String) -> Result<()> {
     let mut sessions = s.lock().unwrap();
     if let Some(session) = sessions.get_mut(&id) {
         session.writer.send(data).map_err(err)?
+    } else {
+        return Err("Terminal disconnected".into());
     }
     Ok(())
 }
@@ -310,8 +320,10 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
     Ok(())
 }
 fn main() {
+    askpass::helper();
     tauri::Builder::default()
         .manage(Sessions::default())
+        .manage(sftp::Browsers::default())
         .manage(assistant::Credentials::default())
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
@@ -325,6 +337,11 @@ fn main() {
             pick,
             assistant::credential,
             health::health,
+            sftp::sftp_connect,
+            sftp::sftp_answer,
+            sftp::sftp_close,
+            sftp::sftp_operation,
+            sftp::local_files,
             assistant::ask
         ])
         .run(tauri::generate_context!())

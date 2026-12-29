@@ -7,6 +7,7 @@ import { X, RotateCw } from "lucide-react";
 import type { Library } from "./main";
 import type { Host } from "./host";
 
+import { retryDelay } from "./connection";
 import { capture, idlePrompt, shellLine, type ShellJob } from "./shell";
 export type Pane = { id: string; host?: Host };
 const activity = new Map<string, () => void>();
@@ -36,6 +37,11 @@ export function Console({
     term = useRef<Terminal | null>(null);
   const [attempt, retry] = useState(0),
     [ended, end] = useState(false);
+  const [state, setState] = useState("Connecting");
+  const [waiting, setWaiting] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const retries = useRef(0);
+  const readySince = useRef(0);
   const activeJob = useRef<ShellJob | undefined>(undefined);
   const clean = useRef(false);
   const receive = useRef<((chunk: Uint8Array) => void) | undefined>(undefined);
@@ -44,8 +50,6 @@ export function Console({
   callback.current = report;
   const { id, host } = pane;
   useEffect(() => {
-    let disposed = false,
-      timer: number | undefined;
     const t = new Terminal({
       cursorBlink: true,
       scrollback: 10000,
@@ -53,24 +57,6 @@ export function Console({
     });
     const fit = new FitAddon();
     term.current = t;
-    clean.current = false;
-    online.current = false;
-    activity.set(id, () => {
-      clean.current = false;
-    });
-    t.parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => {
-      if (params.includes(2004)) clean.current = true;
-      return false;
-    });
-    t.parser.registerOscHandler(777, (data) =>
-      /^[0-9-]+;(begin|[0-9]+)$/.test(data),
-    );
-    function disconnect() {
-      online.current = false;
-      activeJob.current?.done(
-        "Terminal disconnected. Command status unavailable.",
-      );
-    }
     t.loadAddon(fit);
     t.open(box.current!);
     function measure() {
@@ -80,24 +66,84 @@ export function Console({
     window.addEventListener("resize", measure);
     const observer = new ResizeObserver(measure);
     observer.observe(box.current!);
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer.disconnect();
+      t.dispose();
+    };
+  }, [id]);
+  useEffect(() => {
+    let disposed = false,
+      tail = "",
+      recognized = false;
+    const t = term.current!;
+    if (attempt > 0) {
+      if (t.buffer.active.type === "alternate") t.write("\x1b[?1049l");
+      t.write("\x1b[?2004l\x1b[0m\r\n[Reconnecting…]\r\n");
+    }
+    setWaiting(false);
+    setState(host ? "Connecting" : "Starting");
+    readySince.current = 0;
+    clean.current = false;
+    online.current = false;
+    activity.set(id, () => {
+      clean.current = false;
+    });
+    const prompt = t.parser.registerCsiHandler(
+      { prefix: "?", final: "h" },
+      (params) => {
+        if (params.includes(2004)) clean.current = true;
+        return false;
+      },
+    );
+    const marker = t.parser.registerOscHandler(777, (data) =>
+      /^[0-9-]+;(begin|[0-9]+)$/.test(data),
+    );
+    let closed = false;
+    function disconnect() {
+      closed = true;
+      online.current = false;
+      activeJob.current?.done(
+        "Terminal disconnected. Command status unavailable.",
+      );
+    }
     const output = new Channel<number[]>(),
       exit = new Channel<number>();
     output.onmessage = (bytes) => {
       if (!disposed) {
         const data = new Uint8Array(bytes);
         receive.current?.(data);
-        t.write(data);
+        if (host) tail = (tail + new TextDecoder().decode(data)).slice(-1024);
+        t.write(data, () => {
+          if (disposed || closed || recognized || !host || !idlePrompt(t))
+            return;
+          recognized = true;
+          readySince.current = Date.now();
+          setState("Shell ready");
+          callback.current("Shell ready");
+        });
       }
     };
     exit.onmessage = (code) => {
       if (disposed) return;
       disconnect();
+      setState(code === 0 ? "Disconnected" : "Failed");
       callback.current("Closed (" + code + ")");
       end(true);
       t.writeln("\r\n[Session closed · " + code + "]");
-      if (host?.reconnect && code === 255 && attempt < 3) {
-        t.writeln("Retrying in 5 seconds…");
-        timer = window.setTimeout(() => retry((x) => x + 1), 5000);
+      if (readySince.current && Date.now() - readySince.current > 60000)
+        retries.current = 0;
+      const delay = host?.reconnect
+        ? retryDelay(code, tail, retries.current)
+        : 0;
+      if (delay) {
+        retries.current++;
+        setWaiting(true);
+        t.writeln("Retry " + retries.current + "/3 in " + delay + " seconds…");
+        timer.current = window.setTimeout(
+          () => retry((x) => x + 1),
+          delay * 1000,
+        );
       }
     };
     end(false);
@@ -111,9 +157,12 @@ export function Console({
     });
     ready
       .then(() => {
-        if (!disposed) {
+        if (!disposed && !closed) {
           online.current = true;
-          callback.current("Started");
+          if (!recognized) {
+            setState(host ? "Connecting" : "Shell ready");
+            callback.current(host ? "Connecting" : "Shell ready");
+          }
         }
       })
       .catch((error) => {
@@ -121,11 +170,16 @@ export function Console({
           disconnect();
           t.writeln(String(error));
           end(true);
+          setState("Failed");
           callback.current("Failed");
         }
       });
-    t.onData((data) => void send(id, data));
-    t.onResize(({ cols, rows }) => void invoke("resize", { id, cols, rows }));
+    const input = t.onData((data) => {
+      if (!closed) void send(id, data).catch(() => {});
+    });
+    const resize = t.onResize(
+      ({ cols, rows }) => void invoke("resize", { id, cols, rows }),
+    );
     t.attachCustomKeyEventHandler((e) => {
       if (e.ctrlKey && e.shiftKey && ["KeyW", "KeyT", "KeyN"].includes(e.code))
         return false;
@@ -142,13 +196,14 @@ export function Console({
     });
     return () => {
       disposed = true;
+      if (!closed) void invoke("stop", { id });
       activity.delete(id);
       disconnect();
-      clearTimeout(timer);
-      window.removeEventListener("resize", measure);
-      observer.disconnect();
-      t.dispose();
-      void invoke("stop", { id });
+      clearTimeout(timer.current);
+      input.dispose();
+      resize.dispose();
+      prompt.dispose();
+      marker.dispose();
     };
   }, [id, attempt]);
   useEffect(() => {
@@ -238,13 +293,24 @@ export function Console({
       onMouseDown={focus}
     >
       <header>
-        <i className={ended ? "" : "online"} />
+        <i className={state === "Shell ready" ? "online" : ""} />
         {host?.name || "Local shell"}
+        <small>{waiting ? "Retry scheduled" : state}</small>
         <span className="grow" />
         {ended && (
-          <button onClick={() => retry((a) => a + 1)}>
+          <button
+            onClick={() => {
+              clearTimeout(timer.current);
+              if (waiting) {
+                setWaiting(false);
+                return;
+              }
+              retries.current = 0;
+              retry((a) => a + 1);
+            }}
+          >
             <RotateCw />
-            Reconnect
+            {waiting ? "Cancel retry" : "Reconnect"}
           </button>
         )}
         <button title="Close pane" onClick={close}>

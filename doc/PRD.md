@@ -62,6 +62,10 @@ Request passwords and passphrases through OpenSSH. Keep key material in user-sel
 - Let users refuse an action, approve once or remember an exact command for a specific saved destination. Allow reviewing and revoking saved approvals. A different command, account or destination requires a new decision. Never treat a model reply as user approval.
 - Default to the focused machine. Use the matching interactive shell in the main workspace, preserving its directory and environment. Open a main tab only when needed. Wait for a usable shell prompt, show the exit status in chat and offer optional editable output review for an AI summary. Never run actions from a summary response. Support a combined CPU, memory and disk request. Never replay a failed command automatically. Cancel a pending request without starting SSH, and make it possible to stop running commands.
 
+### 6. Manage files with SFTP
+
+Open a two-pane file browser from a saved host or terminal. Support local and remote browsing, drag-and-drop transfers, uploads, downloads, remote editing, overwrite confirmation and transfer errors. Reuse a matching authenticated connection when available. Preserve the destination on failed transfers and check for intervening edits before saving.
+
 ## Delivery and quality
 
 The desktop architecture uses Tauri with a Rust backend, React and TypeScript interface, xterm.js and native pseudoterminals. Pass SSH arguments directly to the client. Validate host options and ports, and report a missing SSH executable clearly.
@@ -86,7 +90,7 @@ Build from locked dependencies and retain platform installers for testing. The a
 
 ## Later scope
 
-- **SFTP** should offer local and remote browsing, drag-and-drop transfers, uploads, downloads, remote editing, overwrite confirmation and transfer errors.
+- **Android APK** should support personal SSH access on Android through Tauri 2. Use an embedded SSH client for remote sessions, Android credential storage and a touch-friendly terminal with on-screen keyboard support. Adapt desktop-only features such as the tray and desktop file picker. Verify authentication and file transfers on a device before distributing a signed APK.
 - **Optional cloud sync** should preserve standalone local use. Define encryption, recovery, conflict handling and which fields may sync before enabling it. Never silently upload an existing library.
 
-Team administration, shared vaults, hosted server management and mobile clients are outside the personal desktop scope.
+Team administration, shared vaults and hosted server management are outside the personal scope.
