@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod assistant;
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use rusqlite::Connection;
 use serde::Deserialize;
@@ -111,14 +112,39 @@ fn start(
     app: tauri::AppHandle,
     id: String,
     host: Option<Host>,
+    remote: Option<String>,
     cols: u16,
     rows: u16,
     output: Channel<Vec<u8>>,
     exit: Channel<u32>,
 ) -> Result<()> {
-    let mut cmd = if let Some(h) = host {
+    if remote.is_some() && host.is_none() {
+        return Err("Commands require an SSH destination".into());
+    }
+    let mut cmd = if let Some(mut h) = host {
         let mut c = CommandBuilder::new("ssh");
-        c.args(arguments(h)?);
+        if let Some(command) = remote {
+            if command.trim().is_empty()
+                || command.len() > 2048
+                || !command.bytes().all(|b| matches!(b, 32..=126))
+            {
+                return Err("Expected a single printable command".into());
+            }
+            h.forward.clear();
+            c.args([
+                "-T",
+                "-o",
+                "ClearAllForwardings=yes",
+                "-o",
+                "PermitLocalCommand=no",
+                "-o",
+                "RemoteCommand=none",
+            ]);
+            c.args(arguments(h)?);
+            c.arg(command);
+        } else {
+            c.args(arguments(h)?);
+        }
         c
     } else {
         CommandBuilder::new_default_prog()
@@ -285,9 +311,19 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
 fn main() {
     tauri::Builder::default()
         .manage(Sessions::default())
+        .manage(assistant::Credentials::default())
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
-            start, input, resize, stop, load, save, aliases, pick
+            start,
+            input,
+            resize,
+            stop,
+            load,
+            save,
+            aliases,
+            pick,
+            assistant::credential,
+            assistant::ask
         ])
         .run(tauri::generate_context!())
         .expect("Relay failed to start");

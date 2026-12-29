@@ -14,6 +14,7 @@ Update this file with every relevant change. Keep the feature summary accurate, 
 | Terminals | Local shell, tabs, splits, multiple destinations per tab, snippets, tab broadcast, font settings and two themes | Shell supplies history. Panes share one split direction. Resources inserts Linux commands for review and execution. Test remote sessions, clipboard and reconnect behavior. |
 | Desktop and data | Tray menu, local session events, JSON backup and restore | Check tray support on the target desktop and backup round trips. Backups are plaintext and exclude private key files. Use one running app instance to avoid conflicting library writes. |
 | Distribution | Fedora 45 x86_64 executable and unsigned RPM. GitHub Actions definitions for Fedora, Windows x64 and universal macOS | Fedora and Windows builds passed on GitHub. The macOS job was cancelled. Platform installation, signing and notarization remain unverified. |
+| Assistant | OpenRouter backend, keyring with session fallback and separate SSH command sessions on the feature branch | Chat integration and end-to-end verification pending. |
 | Later scope | SFTP and cloud sync are deferred | Plan after the local SSH workflow is tested. |
 
 ## Verification record
@@ -34,6 +35,8 @@ Update this file with every relevant change. Keep the feature summary accurate, 
 ## Change history
 
 ### 2026-12-29
+
+- Defined the optional chat workflow in the PRD. Added Rust commands for OpenRouter, OS credential storage and isolated remote commands. Added the Fedora CI D-Bus development dependency. Six Rust tests passed, including payload and credential checks. Verified SSH argument parsing with a synthetic destination and no connection. Live API, keyring and remote SSH checks remain pending.
 
 - Added the branch, meaningful commit, verification and final merge approval rules to `AGENTS.md`. Local TypeScript checks, four Rust tests and the Vite production build passed.
 - Reviewed [Desktop builds for 03a30a0](https://github.com/shubhamxdd/relay/actions/runs/52336576040). Fedora 45 and Windows x64 succeeded. The universal macOS job was cancelled with no recorded steps. The overall run failed.

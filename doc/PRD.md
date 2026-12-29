@@ -46,6 +46,14 @@ Store profiles, organization, preferences, snippets and connection events in a v
 
 Request passwords and passphrases through OpenSSH. Keep key material in user-selected files. Exclude secrets and key contents from application records, logs, backups and diagnostics. Treat snippets as user-authored plaintext and discourage embedding secrets. Any future credential saving must be opt-in and use the OS credential store.
 
+### 5. Ask the optional OpenRouter assistant
+
+- Let the user bring an OpenRouter API key and select a model. Use the OS keyring where available and clearly indicate a session-only fallback. Provide a way to remove the key. Keep library and SSH features usable with AI disabled.
+- Support conversation, questions about live Linux CPU, memory, disk and uptime, SSH connections to saved or temporary destinations, and custom command suggestions. Show the exact destination and action before connecting or running a command. Require an explicit target when names are ambiguous.
+- Keep passwords, passphrases and key selection in local SSH controls. Never append terminal transcripts, profiles or connection logs to model requests. Explain which messages leave the device. Show actual command results locally and distinguish them from model suggestions.
+- Let users refuse an action, approve once or remember an exact command for a specific saved destination. Allow reviewing and revoking saved approvals. A different command, account or destination requires a new decision. Never treat a model reply as user approval.
+- Run approved commands separately from interactive shells. Never replay a failed command automatically. Cancel a pending request without starting SSH, and make it possible to stop running commands.
+
 ## Delivery and quality
 
 The desktop architecture uses Tauri with a Rust backend, React and TypeScript interface, xterm.js and native pseudoterminals. Pass SSH arguments directly to the client. Validate host options and ports, and report a missing SSH executable clearly.
