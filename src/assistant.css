@@ -232,3 +232,68 @@
 .run-status button {
   margin-top: 10px;
 }
+.provider-status {
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 13px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.provider-status button {
+  font-size: 12px;
+}
+.raw-response {
+  width: min(760px, 93vw);
+  max-height: 88vh;
+  padding: 0;
+  border: 1px solid #454b55;
+  border-radius: 13px;
+  background: #21252b;
+  color: #e8eaef;
+  box-shadow: 0 14px 55px #0008;
+}
+.raw-response[open] {
+  display: flex;
+  flex-direction: column;
+}
+.raw-response::backdrop {
+  background: #08090cb3;
+}
+.raw-response header,
+.raw-response footer {
+  padding: 12px 18px;
+  margin: 0;
+  gap: 12px;
+  flex: none;
+}
+.raw-response header > svg {
+  color: var(--accent);
+}
+.raw-info {
+  padding: 0 18px 12px;
+  color: #b6bec8;
+  overflow-wrap: anywhere;
+}
+.raw-response pre {
+  background: #14171b;
+  color: #cde6e0;
+  margin: 0;
+  padding: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  overflow: auto;
+  font: 13px/1.6 monospace;
+}
+.raw-response footer .grow {
+  white-space: normal;
+  color: #b6bec8;
+  overflow-wrap: anywhere;
+}
+.assistant .chat-error {
+  max-height: 18vh;
+  overflow: auto;
+  user-select: text;
+}

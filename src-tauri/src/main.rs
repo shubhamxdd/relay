@@ -241,6 +241,20 @@ fn parse_aliases(text: &str) -> Vec<String> {
 #[tauri::command]
 async fn pick(kind: String, data: Option<String>) -> Result<Option<String>> {
     let dialog = rfd::AsyncFileDialog::new();
+    if kind == "response" {
+        let body = data.ok_or("Missing response")?;
+        serde_json::from_str::<serde_json::Value>(&body).map_err(err)?;
+        if let Some(file) = dialog
+            .set_file_name("openrouter-response.json")
+            .add_filter("JSON", &["json"])
+            .save_file()
+            .await
+        {
+            std::fs::write(file.path(), body).map_err(err)?;
+            return Ok(Some("Saved".into()));
+        }
+        return Ok(None);
+    }
     if kind == "export" {
         if let Some(f) = dialog.set_file_name("relay.json").save_file().await {
             std::fs::write(f.path(), data.unwrap_or_default()).map_err(err)?;
