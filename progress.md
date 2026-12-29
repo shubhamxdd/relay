@@ -40,6 +40,8 @@ Update this file with every relevant change. Keep the feature summary accurate, 
 
 ### 2026-12-29
 
+- Set `reasoning.enabled` to `false` in the shared OpenRouter request for chat and output summaries. Verified the payload with the Rust test suite. All 13 Rust tests, nine assistant tests and TypeScript checks passed locally.
+
 - Added **Show raw response** and **Save JSON** for chat and summaries. The latest body stays in memory and HTTP or embedded error code 429 is distinguished from unusable content. Verified 13 Rust tests, 9 assistant tests, TypeScript, production builds and unsigned Fedora RPM release 5 digests. Simulated browser checks passed for retry timing, successful and failed replies, exact export payload, and clearing stale diagnostics. No live provider call or native save dialog test was performed.
 
 - Removed the chat terminal and separate command launch path. Approved actions now select a matching main SSH pane or open a normal SSH tab, wait for an idle prompt and report the exit status. Output review is editable and summary responses cannot dispatch commands. The interactive workflow uses separate saved approvals because commands can now change shell state.

@@ -105,7 +105,13 @@ fn payload(model: String, messages: Vec<Message>) -> Result<Value> {
         }
         history.push(json!({"role":msg.role,"content":msg.content}));
     }
-    Ok(json!({"model":model,"messages":history,"max_tokens":1200,"temperature":0.1}))
+    Ok(json!({
+        "model": model,
+        "messages": history,
+        "max_tokens": 1200,
+        "temperature": 0.1,
+        "reasoning": {"enabled": false}
+    }))
 }
 
 #[derive(serde::Serialize)]
@@ -255,7 +261,8 @@ mod tests {
             p["messages"][1],
             json!({"role":"user","content":"Check CPU"})
         );
-        assert_eq!(p.as_object().unwrap().len(), 4);
+        assert_eq!(p["reasoning"], json!({"enabled": false}));
+        assert_eq!(p.as_object().unwrap().len(), 5);
     }
 
     #[test]

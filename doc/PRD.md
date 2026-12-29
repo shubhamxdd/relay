@@ -50,6 +50,8 @@ Request passwords and passphrases through OpenSSH. Keep key material in user-sel
 
 ### 5. Ask the optional OpenRouter assistant
 
+- Request disabled reasoning for chat and output summaries.
+
 - Let users inspect the latest provider response and save its JSON explicitly, including errors and unusable replies. Surface HTTP status and retry timing when available. Exclude authorization headers and raw diagnostics from chat history and backups.
 - Support @ mentions of saved machines in natural language, with local autocomplete and explicit resolution of ambiguous names. Unknown tags must never fall back to another host.
 - Render Markdown replies and retain chat messages locally across restarts. Allow clearing stored messages without changing approvals. Exclude terminal data and local action events.
