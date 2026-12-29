@@ -18,4 +18,4 @@ export const blank = {
   last: 0,
   id: "",
 };
-export type Host = typeof blank;
+export type Host = typeof blank & { monitor?: boolean };

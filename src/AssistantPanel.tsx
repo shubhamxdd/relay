@@ -67,10 +67,12 @@ const credential = (operation: string, value?: string) =>
   invoke<string>("credential", { operation, value });
 export function Assistant({
   settings,
+  focusedHost,
   connect,
   close,
 }: {
   settings: Library;
+  focusedHost?: Host;
   connect: (h: Host) => void;
   close: () => void;
 }) {
@@ -96,6 +98,19 @@ export function Assistant({
   latest.current = settings.hosts;
   const target =
     selected === "temp" ? temp : settings.hosts.find((h) => h.id === selected);
+  const focusKey = focusedHost ? fingerprint(focusedHost) : "";
+  useEffect(() => {
+    if (!focusedHost) return;
+    if (
+      focusedHost.id &&
+      settings.hosts.some((h) => fingerprint(h) === focusKey)
+    )
+      select(focusedHost.id);
+    else {
+      update({ ...focusedHost, id: "" });
+      select("temp");
+    }
+  }, [focusKey]);
   const ready = ["Ready", "System keyring", "Session only"].includes(status);
   useEffect(() => {
     live.current = true;
@@ -189,7 +204,7 @@ export function Assistant({
     );
     execute({
       id: uid(),
-      host: { ...host, reconnect: false, forward: "" },
+      host: { ...host, reconnect: false },
       remote: plan.command,
     });
   }

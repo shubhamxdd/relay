@@ -26,6 +26,14 @@ For development install Rust, Node.js, npm, OpenSSH, the WebKitGTK 4.1 and GTK 3
 | Ctrl Shift W | Close focused pane |
 | Ctrl Shift C / V | Copy selection / paste |
 
+## Host health
+
+While Hosts is visible, Relay checks saved destinations in groups of up to four and refreshes 30 seconds after each pass. A green dot means Relay saw an SSH banner or successfully ran a sample. A hollow dot means reachability is unconfirmed. Firewalls, proxy rules and sleeping machines can all prevent an answer. Relay uses OpenSSH configuration to resolve aliases and skips direct banner checks for jump hosts and proxies.
+
+On Fedora and macOS, each new interactive SSH session creates a private OpenSSH control socket. Chat commands and Linux usage samples open independent channels on a matching authenticated connection without typing into your shell. Opening Chat from a terminal selects the focused machine. A command can prompt for a new connection when no matching socket exists. Windows uses independent OpenSSH processes.
+
+CPU is sampled over one second, RAM uses Linux available memory and Disk shows usage of the root filesystem. Missing readings appear as dashes. To allow readings without a session, edit a host, choose **Private key** or **Public key / agent**, and enable **Check CPU, RAM and disk without an open session**. These checks make periodic noninteractive SSH logins, require a trusted host key and do not create tunnels. The setting defaults to off and resets when restoring a backup.
+
 ## Local data
 
 On Fedora the default database is ~/.local/share/local.relay.desktop/relay.sqlite. Settings can export and restore JSON backups. Restore replaces the current library. Only restore trusted backups. The database and backups store plaintext profiles, key paths, snippets, preferences and up to 300 session events. OpenSSH handles credentials and known hosts. Relay does not record terminal output or passwords. SSH configuration, private key files and shell history are separate from backups.
@@ -45,7 +53,7 @@ Open **Chat** in the tab bar. Paste your OpenRouter API key only into the masked
 - Pick a saved machine and ask “What’s the CPU usage?” or mention a unique host name in the message. Review the destination and exact command. The built-in CPU, memory, disk and uptime checks target Linux. Other requests can produce custom shell commands. Review them carefully before running them.
 - For a one-off connection, type `connect alice@192.0.2.1:22` or select **Temporary SSH connection**. Select password, key file, agent or OpenSSH defaults, then confirm the connection. Enter passwords and passphrases only in OpenSSH prompts. Key paths are selected locally.
 - Choosing **Approve & save** allows a matching command to run on future requests with that same saved host selected. This permission is exact, including the command text and connection profile. External SSH config changes can still change an alias destination. Revoke approvals in chat settings before changing aliases. Approvals are stored locally in plaintext outside backups. Never save commands containing secrets.
-- Commands use a separate SSH process. Read output in the inline terminal and close it to continue chatting. Closing the panel ends its command session. The last 200 user and assistant messages persist locally in plaintext outside backups. Use Clear chat to remove them. Terminal output and local action events are excluded. Closing the local SSH process does not guarantee a remote task has stopped.
+- Commands use their own channel when a matching connection can be shared. Read output in the inline terminal and close it to continue chatting. Closing the panel ends its command session. The last 200 user and assistant messages persist locally in plaintext outside backups. Use Clear chat to remove them. Terminal output and local action events are excluded. Closing the local SSH process does not guarantee a remote task has stopped.
 - Ordinary chat sends up to 12 recent user and assistant messages to OpenRouter and the selected model provider. Anything typed into a message, including a host name, can leave the device. The credential filter catches only common patterns. Never paste secrets. Relay does not automatically send terminal output, host profiles, SSH credentials or the saved approvals list. Direct `connect user@host` requests use local parsing.
 
 Use Node.js 24 or newer for the TypeScript-based assistant tests. Linux builds also require D-Bus development headers (`dbus-devel` on Fedora).

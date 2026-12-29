@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod assistant;
+mod health;
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use rusqlite::Connection;
 use serde::Deserialize;
@@ -16,6 +17,7 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 struct Session {
+    master_socket: Option<health::Master>,
     master: Box<dyn MasterPty + Send>,
     writer: std::sync::mpsc::Sender<String>,
     killer: Box<dyn ChildKiller + Send + Sync>,
@@ -26,7 +28,7 @@ impl Drop for Session {
     }
 }
 type Sessions = Mutex<HashMap<String, Session>>;
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, Clone, PartialEq)]
 #[serde(default)]
 struct Host {
     address: String,
@@ -121,6 +123,8 @@ fn start(
     if remote.is_some() && host.is_none() {
         return Err("Commands require an SSH destination".into());
     }
+    #[allow(unused_mut)]
+    let mut master_socket = None;
     let mut cmd = if let Some(mut h) = host {
         let mut c = CommandBuilder::new("ssh");
         if let Some(command) = remote {
@@ -130,19 +134,30 @@ fn start(
             {
                 return Err("Expected a single printable command".into());
             }
-            h.forward.clear();
-            c.args([
-                "-T",
-                "-o",
-                "ClearAllForwardings=yes",
-                "-o",
-                "PermitLocalCommand=no",
-                "-o",
-                "RemoteCommand=none",
-            ]);
-            c.args(arguments(h)?);
-            c.arg(command);
+            if let Some(socket) = health::existing(&s, &h) {
+                c.args(health::shared_args(&socket, &command));
+            } else {
+                h.forward.clear();
+                c.args([
+                    "-T",
+                    "-o",
+                    "ClearAllForwardings=yes",
+                    "-o",
+                    "PermitLocalCommand=no",
+                    "-o",
+                    "RemoteCommand=none",
+                ]);
+                c.args(arguments(h)?);
+                c.arg(command);
+            }
         } else {
+            #[cfg(unix)]
+            {
+                let control = health::Master::create(&h)?;
+                c.args(["-M", "-o", "ControlPersist=no", "-S"]);
+                c.arg(control.socket());
+                master_socket = Some(control);
+            }
             c.args(arguments(h)?);
         }
         c
@@ -171,6 +186,7 @@ fn start(
     s.lock().unwrap().insert(
         id.clone(),
         Session {
+            master_socket,
             master: pair.master,
             writer: queue,
             killer: child.clone_killer(),
@@ -323,6 +339,7 @@ fn main() {
             aliases,
             pick,
             assistant::credential,
+            health::health,
             assistant::ask
         ])
         .run(tauri::generate_context!())

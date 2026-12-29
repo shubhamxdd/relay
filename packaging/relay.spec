@@ -1,6 +1,6 @@
 Name: relay-ssh
 Version: 0.1.0
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: Local SSH host manager and tabbed terminal
 License: LicenseRef-Proprietary
 Requires: openssh-clients

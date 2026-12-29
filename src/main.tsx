@@ -35,6 +35,7 @@ import {
   KeyRound,
   MessageSquare,
 } from "lucide-react";
+import { useHealth, Meters, StatusDot } from "./Health";
 import { Assistant } from "./AssistantPanel";
 
 import { Console, Pane, send, diagnostics } from "./terminal";
@@ -105,6 +106,7 @@ function Editor({
           commit({
             ...h,
             id: h.id || uid(),
+            monitor: !!h.monitor && ["agent", "key"].includes(h.auth),
             address: h.address.trim(),
             name: h.name.trim() || h.address.trim(),
           });
@@ -152,6 +154,20 @@ function Editor({
             Browse
           </button>
         </div>
+      )}
+      {["key", "agent"].includes(h.auth) && (
+        <label>
+          <input
+            type="checkbox"
+            checked={!!h.monitor}
+            onChange={(e) => set({ ...h, monitor: e.target.checked })}
+          />{" "}
+          Check CPU, RAM and disk without an open session
+          <small>
+            While browsing hosts, allow periodic key-based SSH logins. Requires
+            a trusted host key.
+          </small>
+        </label>
       )}
       {field("tags", "Tags", "linux, production")}
       <div className="line choices">
@@ -215,7 +231,7 @@ function App({ initial }: { initial: Library }) {
     [tabs, setTabs] = useState<Tab[]>([]),
     [active, select] = useState(""),
     [modal, show] = useState(""),
-    [edit, draft] = useState(blank),
+    [edit, draft] = useState<Host>(blank),
     [error, warn] = useState(""),
     [collapsed, collapse] = useState(false),
     [running, track] = useState<string[]>([]),
@@ -227,6 +243,7 @@ function App({ initial }: { initial: Library }) {
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [active]);
   const tab = tabs.find((t) => t.id === active);
+  const reading = useHealth(db.hosts, !tab);
   const groups = Array.from(
     new Set(db.hosts.map((h) => h.group).filter(Boolean)),
   ).sort();
@@ -358,7 +375,8 @@ function App({ initial }: { initial: Library }) {
           (h: Host) =>
             Object.keys(blank).every(
               (k) =>
-                typeof h[k as keyof Host] === typeof blank[k as keyof Host],
+                typeof h[k as keyof Host] ===
+                typeof blank[k as keyof typeof blank],
             ) &&
             icons[h.icon] &&
             colors[h.color],
@@ -375,6 +393,7 @@ function App({ initial }: { initial: Library }) {
           "Replace your library with this backup? Only restore files you trust.",
         )
       ) {
+        b.hosts = b.hosts.map((h: Host) => ({ ...h, monitor: false }));
         set(b);
         library("All hosts");
         show("");
@@ -640,7 +659,10 @@ function App({ initial }: { initial: Library }) {
                           <Icon />
                         </div>
                         <div className="grow">
-                          <strong>{h.name}</strong>
+                          <div className="host-name">
+                            <StatusDot reading={reading(h)} />
+                            <strong>{h.name}</strong>
+                          </div>
                           <small>
                             {h.user && h.user + "@"}
                             {h.address}
@@ -674,8 +696,8 @@ function App({ initial }: { initial: Library }) {
                           <PenLine />
                         </button>
                       </div>
+                      <Meters reading={reading(h)} />
                       <div className="line meta">
-                        <i className={live ? "online" : ""} />
                         {live ? "Open" : h.group || "SSH"}
                         <span className="grow">{h.tags}</span>
                         <ArrowUpRight />
@@ -789,6 +811,7 @@ function App({ initial }: { initial: Library }) {
       {assistant && (
         <Assistant
           settings={db}
+          focusedHost={tab?.panes.find((p) => p.id === tab.focus)?.host}
           connect={(h) => {
             open(h);
             toggleAssistant(false);

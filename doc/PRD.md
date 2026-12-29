@@ -24,6 +24,8 @@ A user can add, edit, favorite and delete a host. The required destination is a 
 - Make the destination, active sessions and selected context clear even when several profiles have similar names. Distinguish connecting, authenticated, disconnected and failed states. An open process alone does not prove authentication.
 - Confirm destructive actions and explain validation errors without discarding edits.
 
+Show SSH reachability with a green or hollow indicator and Linux CPU, RAM and root disk usage bars on host cards and in the list. Keep unavailable readings distinct from zero. Allow optional per-host monitoring through a key or agent without a terminal. Never prompt for credentials in a background check.
+
 ### 2. Connect and authenticate
 
 Users should be able to connect with username and password, a private key, an SSH agent or their existing OpenSSH defaults. Password and private key workflows have priority. Support passphrase prompts and interactive authentication. Allow jump hosts and local port forwarding with an explicit local port and destination. Bind local tunnels to loopback by default.
@@ -53,7 +55,7 @@ Request passwords and passphrases through OpenSSH. Keep key material in user-sel
 - Support conversation, questions about live Linux CPU, memory, disk and uptime, SSH connections to saved or temporary destinations, and custom command suggestions. Show the exact destination and action before connecting or running a command. Require an explicit target when names are ambiguous.
 - Keep passwords, passphrases and key selection in local SSH controls. Never append terminal transcripts, profiles or connection logs to model requests. Explain which messages leave the device. Show actual command results locally and distinguish them from model suggestions.
 - Let users refuse an action, approve once or remember an exact command for a specific saved destination. Allow reviewing and revoking saved approvals. A different command, account or destination requires a new decision. Never treat a model reply as user approval.
-- Run approved commands separately from interactive shells. Never replay a failed command automatically. Cancel a pending request without starting SSH, and make it possible to stop running commands.
+- Default to the focused machine. Reuse a matching authenticated SSH transport where supported, keeping commands on channels separate from the interactive shell. Support a combined CPU, memory and disk request. Never replay a failed command automatically. Cancel a pending request without starting SSH, and make it possible to stop running commands.
 
 ## Delivery and quality
 

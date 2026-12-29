@@ -1,7 +1,9 @@
 import type { Host } from "./host";
 
+const cpu = `LC_ALL=C awk '/^cpu / {t=$2+$3+$4+$5+$6+$7+$8+$9; i=$5+$6; if(NR==1){a=t;b=i;system("sleep 1");next} if(t>a)printf "CPU usage: %.1f%% (1 second)\\n",100*(1-(i-b)/(t-a)); exit}' /proc/stat /proc/stat`;
 export const metrics = {
-  cpu: `LC_ALL=C awk '/^cpu / {t=$2+$3+$4+$5+$6+$7+$8+$9; i=$5+$6; if(NR==1){a=t;b=i;system("sleep 1");next} if(t>a)printf "CPU usage: %.1f%% (1 second)\\n",100*(1-(i-b)/(t-a)); exit}' /proc/stat /proc/stat`,
+  cpu,
+  resources: cpu + "; free -h; df -h /",
   memory: "free -h",
   disk: "df -h /",
   uptime: "uptime",
